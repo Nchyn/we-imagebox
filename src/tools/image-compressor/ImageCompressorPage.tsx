@@ -30,7 +30,12 @@ import {
 
 import type { ToolPageProps } from '../types';
 import { Badge, DropZone, EmptyState, Notice, ProgressBar, SettingsCard, SettingsRow } from '../../components/ui';
-import { formatBytes, formatBytesCompact, formatPercent, timestampForFile } from '../../core/format';
+import {
+  clockForFile,
+  formatBytes,
+  formatBytesCompact,
+  formatPercent,
+} from '../../core/format';
 import {
   loadCompressPreferences,
   saveCompressPreferences,
@@ -774,7 +779,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
         if (files.length === 0) return;
 
         const zip = await buildZip(files);
-        const zipName = `${batchFolderNameRef.current || '覆盖留档'}_${timestampForFile(new Date())}.zip`;
+        const zipName = `${batchFolderNameRef.current || '覆盖留档'}_${clockForFile(new Date())}.zip`;
 
         if (alsoClipboard) {
           // 直接放进剪贴板（服务端也会把 zip 存在自己的缓存目录里）
@@ -879,7 +884,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
         await sendArchiveToClipboard(
           bridge.connection,
           zip.blob,
-          `${batchFolderNameRef.current || '本批压缩'}_${timestampForFile(new Date())}.zip`,
+          `${batchFolderNameRef.current || '本批压缩'}_${clockForFile(new Date())}.zip`,
         );
         onNotify(`已把 ${files.length} 个文件打包放入剪贴板`, 'success');
       } catch (error) {

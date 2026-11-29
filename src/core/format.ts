@@ -62,6 +62,12 @@ export function timestampForFile(date = new Date()): string {
   ].join('_');
 }
 
+/** 仅时分秒（六位，如 183542），用于剪贴板 zip 包名。 */
+export function clockForFile(date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+}
+
 export function dateForFile(date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
