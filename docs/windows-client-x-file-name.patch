@@ -1,12 +1,12 @@
-warning: in the working copy of 'windows-client/src/main.rs', LF will be replaced by CRLF the next time Git touches it
 diff --git a/windows-client/src/main.rs b/windows-client/src/main.rs
-index 3acc872..f882e0c 100644
+index 3acc872..0b0c549 100644
 --- a/windows-client/src/main.rs
 +++ b/windows-client/src/main.rs
-@@ -158,6 +158,43 @@ fn cache_size(root: &Path) -> Result<u64,String> {
+@@ -158,7 +158,44 @@ fn cache_size(root: &Path) -> Result<u64,String> {
      }
      Ok(total)
  }
+-fn safe_zip_name(path: &Path) -> Result<String,String> {
 +
 +/** 解码 %XX（前端用 encodeURIComponent 传文件名）。 */
 +fn percent_decode(input:&str)->String{
@@ -44,10 +44,25 @@ index 3acc872..f882e0c 100644
 +    Some(format!("{stem}.jpg"))
 +}
 +
- fn safe_zip_name(path: &Path) -> Result<String,String> {
++fn safe_zip_name(path: &Path, preferred:&str) -> Result<String,String> {
      let file=io(File::open(path))?;
      let mut archive=zip::ZipArchive::new(file).map_err(fail)?;
-@@ -217,7 +254,7 @@ fn reply(request: Request, status: u16, body: Value, cors: Option<&str>, preflig
+     if archive.len()>10000 { return Err("ZIP entry count limit is 10,000".into()); }
+@@ -171,7 +208,12 @@ fn safe_zip_name(path: &Path) -> Result<String,String> {
+         if entry.encrypted() || name.is_empty() || name.starts_with('/') || name.contains('\\') || name.contains('\0') || name.split('/').any(|p|p=="..") || name.as_bytes().get(1)==Some(&b':') || !names.insert(name.to_owned()) { return Err("Unsafe ZIP entry".into()); }
+         roots.insert(name.split('/').next().unwrap().to_owned());
+     }
+-    let root=if roots.len()==1 { roots.into_iter().next().unwrap() } else { "文件夹".into() };
++    // 客户端通过 X-Archive-Name 给了名字就用它：浏览器端打包时文件通常
++    // 平铺在 zip 根下，靠内容推不出有意义的目录名。
++    let from_client=preferred.trim().trim_end_matches(".zip").trim();
++    let root=if !from_client.is_empty() { from_client.to_owned() }
++        else if roots.len()==1 { roots.into_iter().next().unwrap() }
++        else { "文件夹".into() };
+     let name:String=root.chars().map(|c|if c.is_control() || "<>:\"/\\|?*".contains(c) {'_'}else{c}).take(100).collect();
+     let name=name.trim_matches(['.',' ']);
+     let stem=name.split('.').next().unwrap_or("").to_ascii_uppercase();
+@@ -217,7 +259,7 @@ fn reply(request: Request, status: u16, body: Value, cors: Option<&str>, preflig
          response.add_header(Header::from_bytes("Vary","Origin").unwrap());
          if preflight {
              response.add_header(Header::from_bytes("Access-Control-Allow-Methods","POST, OPTIONS").unwrap());
@@ -56,17 +71,19 @@ index 3acc872..f882e0c 100644
              if private { response.add_header(Header::from_bytes("Access-Control-Allow-Private-Network","true").unwrap()); }
          }
      }
-@@ -265,7 +302,8 @@ fn handle(mut request: Request, port: u16, origin: &str, shared: &Shared, stop:
+@@ -265,7 +307,10 @@ fn handle(mut request: Request, port: u16, origin: &str, shared: &Shared, stop:
          if !valid { reply(request,413,json!({"error":if archive {"ZIP transport limit is 250MB"}else{"JPEG must be smaller than 20,000,000 bytes"}}),cors,false); return; }
          if (archive&&content_type!="application/zip") || (!archive&&content_type.split(';').next()!=Some("image/jpeg")) { reply(request,415,json!({"error":"Unexpected Content-Type"}),cors,false); return; }
          let _guard=shared.cache_lock.lock().unwrap();
 -        match upload(&mut request,size,archive,shared,stop) {
-+        let want_name=header(&request,"X-File-Name").map(percent_decode).unwrap_or_default();
-+        match upload(&mut request,size,archive,shared,stop,if archive {String::new()} else {want_name}) {
++        // 归档用 X-Archive-Name，单图用 X-File-Name；两者都解码后交给 upload
++        let want_name=header(&request,if archive {"X-Archive-Name"} else {"X-File-Name"})
++            .map(percent_decode).unwrap_or_default();
++        match upload(&mut request,size,archive,shared,stop,want_name) {
              Ok(value)=> { shared.logger.log(if archive {"ZIP 已保存（原始文件，未重新打包）。"}else{"JPEG 已保存（未重新编码）。"}); reply(request,201,value,cors,false); }
              Err((status,error))=> { shared.logger.log(format!("Upload rejected: {error}")); reply(request,status,json!({"error":error}),cors,false); }
          }
-@@ -293,7 +331,7 @@ fn handle(mut request: Request, port: u16, origin: &str, shared: &Shared, stop:
+@@ -293,7 +338,7 @@ fn handle(mut request: Request, port: u16, origin: &str, shared: &Shared, stop:
          _=>reply(request,404,json!({"error":"Not found"}),cors,false)
      }
  }
@@ -75,12 +92,12 @@ index 3acc872..f882e0c 100644
      let run=|| -> Result<Value,String> {
          if cache_size(&shared.cache)?.checked_add(size).ok_or("Cache size overflow")?>MAX_CACHE { return Err("Cache limit reached (1GB); clear cache after pasting".into()); }
          let id=key()?;
-@@ -312,7 +350,7 @@ fn upload(request: &mut Request, size:u64, archive:bool, shared:&Shared, stop:&A
+@@ -312,7 +357,7 @@ fn upload(request: &mut Request, size:u64, archive:bool, shared:&Shared, stop:&A
              }
              io(output.flush())?;drop(output);
              if !archive && (first!=[255,216,255] || tail!=[255,217]) { return Err("JPEG signature invalid (not decoded by client)".into()); }
 -            let name=if archive {safe_zip_name(&tmp)?}else{format!("{id}.jpg")};
-+            let name=if archive {safe_zip_name(&tmp)?}else{sanitize_filename(&want_name).unwrap_or_else(||format!("{id}.jpg"))};
++            let name=if archive {safe_zip_name(&tmp,&want_name)?}else{sanitize_filename(&want_name).unwrap_or_else(||format!("{id}.jpg"))};
              let dir=if archive {let dir=shared.cache.join(&id);io(fs::create_dir(&dir))?;dir}else{shared.cache.clone()};
              let dest=dir.join(&name);
              if stop.load(Ordering::SeqCst) { return Err("Service stopping".into()); }
