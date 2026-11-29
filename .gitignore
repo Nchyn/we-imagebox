@@ -4,6 +4,7 @@ dist-single/
 *.local
 .DS_Store
 *.tsbuildinfo
+icon-preview.png
 .vite/
 
 # 本地会话与工具产物
