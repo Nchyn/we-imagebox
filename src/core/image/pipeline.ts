@@ -123,7 +123,12 @@ export async function processImage(
   if (plan.action === 'skip') {
     return {
       outcome: null,
-      blob: file,
+      /**
+       * 复制成独立的内存 Blob，而不是直接返回 File。
+       * File 依附于磁盘上的原始路径，源文件被覆盖/删除后就不可读；
+       * 剪贴板与留档都要在覆盖之后继续用它。
+       */
+      blob: await snapshot(file),
       blobBytes: file.size,
       outputName: file.name,
       skipped: true,
@@ -156,7 +161,7 @@ export async function processImage(
   if (outcome.keptOriginal) {
     return {
       outcome,
-      blob: file,
+      blob: await snapshot(file),
       blobBytes: file.size,
       outputName: file.name,
       skipped: false,
@@ -182,4 +187,16 @@ let jobCounter = 0;
 function nextJobId(): number {
   jobCounter += 1;
   return jobCounter;
+}
+
+/**
+ * 把 File 复制成不依附磁盘路径的 Blob。
+ *
+ * File 只是磁盘文件的一个句柄：源文件被覆盖、移动或删除后，
+ * 再读就会抛「The requested file could not be read」。
+ * 需要跨覆盖操作继续使用的场景（剪贴板、缓存留档）必须拿独立副本。
+ */
+async function snapshot(file: File): Promise<Blob> {
+  const buffer = await file.arrayBuffer();
+  return new Blob([buffer], { type: file.type });
 }
