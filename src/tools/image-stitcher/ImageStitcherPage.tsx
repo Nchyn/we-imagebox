@@ -29,6 +29,7 @@ import type { ToolPageProps } from '../types';
 import { EmptyState, Notice, SettingsCard, SettingsRow } from '../../components/ui';
 import { formatBytes } from '../../core/format';
 import { loadProcessingDefaults } from '../../core/settings';
+import { useThemePreference } from '../../app/ThemeProvider';
 import {
   STITCH_DEFAULTS,
   layoutSheet,
@@ -42,6 +43,7 @@ import {
   filterImageFiles,
   pickImageDirectory,
 } from './directoryInput';
+import { fitToByteLimit } from './previewBudget';
 
 interface StitchItem extends StitchImage {
   file: File;
@@ -51,12 +53,22 @@ interface StitchItem extends StitchImage {
   error?: string;
 }
 
-type BackgroundKey = 'dark' | 'light' | 'transparent';
+/** auto：跟随应用主题；transparent 不再提供 */
+type BackgroundKey = 'dark' | 'light' | 'auto';
 
 /** 拖入落点：上 1/4 追加、下 3/4 整批替换 */
 type DropZone = 'append' | 'replace';
 
-const BACKGROUNDS: Record<BackgroundKey, { bg: string; cell: string; label: string; border: string }> = {
+/**
+ * 剪贴板 PNG 流上限 20MB。
+ * 浏览器右键「复制图片」一律重编码为 PNG，所以预览直接产出 PNG，
+ * 量到的字节数就是最终能进剪贴板的那一份。
+ */
+const PNG_BYTES_LIMIT = 20 * 1024 * 1024;
+/** 导出 JPG 的固定质量（滑条已移除） */
+const EXPORT_QUALITY = 0.95;
+
+const BACKGROUNDS: Record<Exclude<BackgroundKey, 'auto'>, { bg: string; cell: string; label: string; border: string }> = {
   dark: {
     bg: STITCH_DEFAULTS.background,
     cell: STITCH_DEFAULTS.cellBackground,
@@ -64,11 +76,11 @@ const BACKGROUNDS: Record<BackgroundKey, { bg: string; cell: string; label: stri
     border: STITCH_DEFAULTS.borderColor,
   },
   light: { bg: '#eeeeee', cell: '#ffffff', label: 'rgba(0,0,0,.88)', border: '#f0f0f0' },
-  transparent: { bg: 'transparent', cell: 'transparent', label: '#ffffff', border: '#434343' },
 };
 
 export default function ImageStitcherPage({ setStatus, registerCommands, onNotify }: ToolPageProps) {
   const defaults = useMemo(() => loadProcessingDefaults(), []);
+  const { resolved: themeName } = useThemePreference();
   /** ?autoDownload=0 时禁用全部导出入口，供自动化/测试使用 */
   const exportEnabled = useMemo(() => isAutoDownloadEnabled(), []);
 
@@ -77,12 +89,14 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
   const [gap, setGap] = useState<number>(STITCH_DEFAULTS.gap);
   const [margin, setMargin] = useState<number>(STITCH_DEFAULTS.margin);
   const [showLabels, setShowLabels] = useState(true);
-  const [background, setBackground] = useState<BackgroundKey>('dark');
-  const [maxEdge, setMaxEdge] = useState(defaults.stitchMaxEdge);
-  const [quality, setQuality] = useState(0.9);
+  const [background, setBackground] = useState<BackgroundKey>('auto');
+  /** 最大边长不再暴露给用户，内部固定沿用默认值兜底 */
+  const maxEdge = defaults.stitchMaxEdge;
   const [columns, setColumns] = useState(3);
   const [layout, setLayout] = useState<StitchLayout | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  /** 预览实际渲染出的尺寸（可能为压进 20MB 而缩小过） */
+  const [previewSize, setPreviewSize] = useState<{ width: number; height: number } | null>(null);
   const [rendering, setRendering] = useState(false);
   const [busy, setBusy] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
@@ -100,7 +114,9 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
   const itemsRef = useRef<StitchItem[]>([]);
   itemsRef.current = items;
 
-  const palette = BACKGROUNDS[background];
+  /** 实际生效的背景：auto 跟随应用主题 */
+  const resolvedBackground = background === 'auto' ? themeName : background;
+  const palette = BACKGROUNDS[resolvedBackground];
 
   /* ── 导入 ─────────────────────────────────────────────────── */
 
@@ -131,6 +147,7 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
         itemsRef.current.forEach((item) => item.url && URL.revokeObjectURL(item.url));
         setItems(loaded);
         setLayout(null);
+        setPreviewSize(null);
         setPreviewUrl((prev) => {
           if (prev) URL.revokeObjectURL(prev);
           return null;
@@ -152,6 +169,7 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
     itemsRef.current.forEach((item) => item.url && URL.revokeObjectURL(item.url));
     setItems([]);
     setLayout(null);
+    setPreviewSize(null);
     setPreviewUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return null;
@@ -258,17 +276,22 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
     }
     const next = layoutSheet(validItems, stitchOptions);
     setLayout(next);
-    setStatus(
-      `输出 ${next.width} × ${next.height}${next.scale < 1 ? ` · 缩放 ${Math.round(next.scale * 100)}%` : ''}${
-        next.overflow ? ' · 超出上限' : ''
-      }`,
-    );
-  }, [validItems, stitchOptions, setStatus]);
+    // 尺寸交给 previewSize 那条 effect 输出，避免这里先报一个会变的数
+  }, [validItems, stitchOptions]);
 
   useEffect(() => {
     const timer = setTimeout(handleLayout, 300);
     return () => clearTimeout(timer);
   }, [handleLayout]);
+
+  /**
+   * 状态栏跟随预览实际尺寸：压进 20MB 后的图会比排版尺寸小，
+   * 两处显示不一致会让人误判导出大小。
+   */
+  useEffect(() => {
+    if (!previewSize) return;
+    setStatus(`输出 ${previewSize.width} × ${previewSize.height}`);
+  }, [previewSize, setStatus]);
 
   /* ── 渲染预览 ─────────────────────────────────────────────── */
 
@@ -278,6 +301,7 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
 
     const render = async () => {
       if (!layout || validItems.length === 0) {
+        setPreviewSize(null);
         setPreviewUrl((prev) => {
           if (prev) URL.revokeObjectURL(prev);
           return null;
@@ -286,16 +310,19 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
       }
       setRendering(true);
       try {
-        // 全分辨率渲染：预览即最终产物，右键保存/查看得到的就是导出尺寸
-        const canvas = renderSheet(layout, validItems, { showLabels, palette });
-        const blob = await new Promise<Blob | null>((resolve) =>
-          canvas.toBlob(resolve, 'image/jpeg', 0.92),
-        );
-        // 立即释放画布像素，避免大图占显存
-        canvas.width = 0;
-        canvas.height = 0;
+        // 预览产出 PNG：右键「复制图片」进剪贴板的就是 PNG 流，
+        // 因此这里量到的字节数就是剪贴板实际大小，超过 20MB 等比收缩。
+        const { blob, scale } = await renderPreviewPng(layout, validItems, {
+          showLabels,
+          palette,
+          limit: PNG_BYTES_LIMIT,
+        });
         if (cancelled) return;
         if (blob) {
+          setPreviewSize({
+            width: Math.max(1, Math.round(layout.width * scale)),
+            height: Math.max(1, Math.round(layout.height * scale)),
+          });
           createdUrl = URL.createObjectURL(blob);
           setPreviewUrl((prev) => {
             if (prev) URL.revokeObjectURL(prev);
@@ -330,10 +357,14 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
     }
     setBusy(true);
     try {
-      // 与预览完全相同的渲染路径，保证导出与所见一致
-      const canvas = renderSheet(layout, validItems, { showLabels, palette });
+      // 用预览实际生效的尺寸导出，保证所见即所得
+      const scale = previewSize
+        ? Math.min(1, previewSize.width / Math.max(1, layout.width))
+        : 1;
+      const target = scale === 1 ? layout : scaleLayout(layout, scale);
+      const canvas = renderSheet(target, validItems, { showLabels, palette });
       const blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, 'image/jpeg', quality),
+        canvas.toBlob(resolve, 'image/jpeg', EXPORT_QUALITY),
       );
       // 释放画布像素
       canvas.width = 0;
@@ -345,13 +376,13 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
       anchor.download = fileName || `${baseName(validItems[0].name)}_preview.jpg`;
       anchor.click();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
-      onNotify(`已导出 ${layout.width} × ${layout.height}（${formatBytes(blob.size)}）`, 'success');
+      onNotify(`已导出 ${target.width} × ${target.height}（${formatBytes(blob.size)}）`, 'success');
     } catch (error) {
       onNotify(error instanceof Error ? error.message : '导出失败', 'error');
     } finally {
       setBusy(false);
     }
-  }, [layout, validItems, palette, showLabels, quality, fileName, onNotify, exportEnabled]);
+  }, [layout, validItems, palette, showLabels, fileName, previewSize, onNotify, exportEnabled]);
 
   /* ── 命令栏与状态 ─────────────────────────────────────────── */
 
@@ -432,41 +463,22 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
         <SettingsRow label="显示文件名">
           <Switch checked={showLabels} onChange={(_, data) => setShowLabels(data.checked)} />
         </SettingsRow>
-      </SettingsCard>
-
-      <SettingsCard title="外观与限制">
         <Field label="背景">
+          {/* 三个选项强制单行，避免 300px 侧栏下折成两行 */}
           <RadioGroup
             value={background}
             onChange={(_, data) => setBackground(data.value as BackgroundKey)}
             layout="horizontal"
+            className="tb-radio-single-line"
           >
             <Radio value="dark" label="深色" />
             <Radio value="light" label="浅色" />
-            <Radio value="transparent" label="透明" />
+            <Radio value="auto" label="自动" />
           </RadioGroup>
-        </Field>
-        <Field label="最大边长" hint="超过时按 75% / 50% 自动降级">
-          <Select value={String(maxEdge)} onChange={(_, data) => setMaxEdge(Number(data.value))}>
-            <option value="4000">4000 px</option>
-            <option value="6000">6000 px</option>
-            <option value="8000">8000 px（默认）</option>
-            <option value="12000">12000 px</option>
-            <option value="16000">16000 px</option>
-          </Select>
         </Field>
       </SettingsCard>
 
       <SettingsCard title="导出">
-        <Field label="JPG 质量" hint={quality.toFixed(2)}>
-          <Slider
-            min={0.5}
-            max={1}
-            step={0.05}
-            value={quality}
-            onChange={(_, data) => setQuality(data.value)}
-          />
-        </Field>
         <Field label="文件名">
           <Input value={fileName} onChange={(_, data) => setFileName(data.value)} />
         </Field>
@@ -548,16 +560,10 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
               </Notice>
             )}
 
-            {layout?.overflow && (
-              <Notice tone="danger">
-                即使按 50% 缩放仍超出 {maxEdge}px 上限。请降低最大边长、减少图片数量，或改用固定列数网格。
-              </Notice>
-            )}
-
             <div className="tb-toolbar tb-stitch-toolbar">
               <span className="tb-muted">
                 {items.length} 张
-                {layout ? ` · ${layout.width} × ${layout.height}` : ''}
+                {previewSize ? ` · ${previewSize.width} × ${previewSize.height}` : ''}
                 {layout && layout.scale < 1 ? ` · 缩放 ${Math.round(layout.scale * 100)}%` : ''}
               </span>
               {rendering && <Spinner size="extra-tiny" />}
@@ -583,7 +589,6 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
 
             <div
               className="tb-stitch-preview"
-              data-checker={background === 'transparent' ? 'true' : undefined}
               data-clickable={previewUrl ? 'true' : undefined}
               role={previewUrl ? 'button' : undefined}
               tabIndex={previewUrl ? 0 : undefined}
@@ -600,7 +605,10 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
               }}
             >
               {previewUrl ? (
-                <img src={previewUrl} alt={`拼接预览：${layout?.width ?? 0} × ${layout?.height ?? 0}`} />
+                <img
+                  src={previewUrl}
+                  alt={`拼接预览：${previewSize?.width ?? 0} × ${previewSize?.height ?? 0}`}
+                />
               ) : (
                 <span className="tb-muted">{rendering ? '正在生成预览…' : '暂无预览'}</span>
               )}
@@ -648,18 +656,22 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
           <DialogBody>
             <DialogTitle>
               拼接预览 · 1:1
-              {layout && (
+              {previewSize && (
                 <span className="tb-muted" style={{ fontWeight: 'normal', marginLeft: 8 }}>
-                  {layout.width} × {layout.height}（原始像素）
+                  {previewSize.width} × {previewSize.height}（原始像素）
                 </span>
               )}
             </DialogTitle>
             <DialogContent>
-              <PixelViewer src={previewUrl} width={layout?.width ?? 0} height={layout?.height ?? 0} />
-              {layout && (
+              <PixelViewer
+                src={previewUrl}
+                width={previewSize?.width ?? 0}
+                height={previewSize?.height ?? 0}
+              />
+              {previewSize && (
                 <p className="tb-muted" style={{ marginTop: 8 }}>
                   按 1:1 显示，鼠标在图上移动可平移查看细节。图片像素尺寸即最终导出尺寸（
-                  {layout.width} × {layout.height}）。
+                  {previewSize.width} × {previewSize.height}）。
                 </p>
               )}
             </DialogContent>
@@ -673,6 +685,60 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
       </Dialog>
     </>
   );
+}
+
+/**
+ * 渲染预览用的 PNG，并保证体积不超过 limit。
+ *
+ * 浏览器右键「复制图片」时一律把图重编码成 PNG，剪贴板里的那就是 PNG 流。
+ * 因此预览直接产出 PNG，量到的字节数等于剪贴板实际大小；超过上限就按
+ * SHRINK_FACTOR 等比缩小后重编，直到达标。
+ */
+async function renderPreviewPng(
+  layout: StitchLayout,
+  items: StitchItem[],
+  options: {
+    showLabels: boolean;
+    palette: { bg: string; cell: string; label: string; border: string };
+    limit: number;
+  },
+): Promise<{ blob: Blob | null; scale: number }> {
+  const { showLabels, palette, limit } = options;
+
+  let lastBlob: Blob | null = null;
+  const fit = await fitToByteLimit({ width: layout.width, height: layout.height }, limit, async (scale) => {
+    const scaled = scale === 1 ? layout : scaleLayout(layout, scale);
+    const canvas = renderSheet(scaled, items, { showLabels, palette });
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/png'),
+    );
+    // 立即释放画布像素，避免大图占显存
+    canvas.width = 0;
+    canvas.height = 0;
+    lastBlob = blob;
+    return blob ? blob.size : null;
+  });
+
+  return { blob: fit.bytes === null ? null : lastBlob, scale: fit.scale };
+}
+
+/** 按比例缩排版结果（宽高等比，图不变形）。 */
+function scaleLayout(layout: StitchLayout, scale: number): StitchLayout {
+  const round = (value: number) => Math.max(1, Math.round(value * scale));
+  return {
+    width: round(layout.width),
+    height: round(layout.height),
+    rows: layout.rows,
+    scale: layout.scale * scale,
+    overflow: layout.overflow,
+    placements: layout.placements.map((placement) => ({
+      ...placement,
+      x: Math.round(placement.x * scale),
+      y: Math.round(placement.y * scale),
+      width: round(placement.width),
+      height: round(placement.height),
+    })),
+  };
 }
 
 /**

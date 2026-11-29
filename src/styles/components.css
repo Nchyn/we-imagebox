@@ -463,6 +463,13 @@
   box-shadow: var(--shadow8);
 }
 
+/* 背景三选一强制单行：300px 侧栏 + 三个中文标签会折行 */
+.tb-radio-single-line {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  column-gap: 10px;
+}
+
 /* ── 卡片网格（素材卡片） ─────────────────────────────────── */
 
 .tb-grid {
