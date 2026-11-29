@@ -1,0 +1,13 @@
+#!/bin/sh
+# 每次 commit 后自动推送到 origin/main。
+# 这样每轮修改都会立刻落到远端，避免本地误删导致丢失。
+# 失败不阻塞 commit（例如离线）：只打印警告，下次提交会再试。
+branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)"
+if [ "$branch" != "main" ]; then
+  exit 0
+fi
+if git remote get-url origin >/dev/null 2>&1; then
+  if ! git push origin main >/dev/null 2>&1; then
+    echo "[post-commit] 自动推送失败（可能是网络问题），本次提交已保存在本地。"
+  fi
+fi
