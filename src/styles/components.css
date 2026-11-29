@@ -1233,25 +1233,32 @@ a.tb-media__placeholder:hover {
 
 /* ── 100% 像素放大镜 ─────────────────────────────────────── */
 
+/* 放大镜用 portal 挂在 body 上，脱离了 FluentProvider 作用域，
+   --color* / --shadow* 变量在那里一律解析为空 —— 边框与投影会整个消失。
+   因此这里全部写死固定色，保证任何主题、任何图片上都清晰可辨。 */
 .tb-loupe {
   position: fixed;
-  /* Fluent 给 Dialog 的 Provider 设了 z-index: 1000000，
-     放大镜通过 portal 挂在 body 上，必须高于它才能浮在对话框之上。 */
+  /* Fluent 给 Dialog 的 Provider 设了 z-index: 1000000，必须压过它 */
   z-index: 1000001;
   pointer-events: none;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  background: var(--colorNeutralBackground1);
-  border: 2px solid var(--colorBrandStroke1);
-  box-shadow: var(--shadow64);
+  /* 不透明底，避免与下方图片糊在一起 */
+  background: #1b1b1b;
+  /* 白色内描边 + 黑色外描边：浅图深图都有对比 */
+  border: 2px solid #ffffff;
+  outline: 2px solid #000000;
+  box-shadow:
+    0 0 0 3px rgba(0, 0, 0, 0.45),
+    0 8px 24px rgba(0, 0, 0, 0.65);
   padding: 4px;
 }
 
 /* 双联：原始 | 输出 并排，各占一个 LOUPE 方块 */
 .tb-loupe__pair {
   display: flex;
-  gap: 4px;
+  gap: 0;
 }
 
 .tb-loupe__half {
@@ -1260,9 +1267,15 @@ a.tb-media__placeholder:hover {
   flex-direction: column;
 }
 
+/* 前后对比分隔线：1px 实线，两半之间不留空隙 */
+.tb-loupe__half + .tb-loupe__half .tb-loupe__canvas {
+  border-left: 1px solid #000000;
+  box-shadow: inset 1px 0 0 #ffffff;
+}
+
 .tb-loupe__canvas {
   background-repeat: no-repeat;
-  background-color: var(--colorNeutralBackground3);
+  background-color: #101010;
   /* 关键：按原图像素显示、不做平滑，压缩伪影才看得清 */
   image-rendering: pixelated;
 }
@@ -1273,11 +1286,9 @@ a.tb-media__placeholder:hover {
   left: 0;
   padding: 1px 6px;
   font-size: 10px;
-  font-weight: var(--fontWeightSemibold);
+  font-weight: 600;
   line-height: 1.5;
-  /* 放大镜通过 portal 挂到 body，脱离了 FluentProvider 作用域，
-     --color* 变量在那里取不到值（会解析成透明）。
-     这里用固定色，保证任意图片上都可读。 */
+  /* 同样脱离 FluentProvider，必须写死色值 */
   color: #ffffff;
   background: #0f6cbd;
   white-space: nowrap;
@@ -1288,7 +1299,7 @@ a.tb-media__placeholder:hover {
   padding: 1px 6px;
   font-size: 10px;
   font-variant-numeric: tabular-nums;
-  color: var(--colorNeutralForeground2);
-  background: var(--colorNeutralBackground3);
+  color: #e0e0e0;
+  background: #2b2b2b;
   white-space: nowrap;
 }
