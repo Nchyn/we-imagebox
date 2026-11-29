@@ -107,6 +107,28 @@ docs/design.md  设计文档：令牌、侧栏规格、各工具线框、扩展�
 
 **每轮修改后必须提交并推送**，避免本地误删导致工作丢失。
 
+### 版本号规则
+
+| 改动范围 | 版本处理 |
+|---|---|
+| 只有 Web 端（`src/`）| Web 次位 +1：`6.1.0` → `6.1.1` |
+| Web + Windows 客户端都改 | 两者同步升级：exe 记 `6.2`，Web 记 `6.2.0` |
+
+- exe 用两位（`x.x`），Web 用三位（`x.x.x`）
+- exe 的版本写在 `windows-client/Cargo.toml` 与窗口标题，需与 Web 同源
+- 仅 Web 改动时不必重编 exe
+
+### 内置压缩器（单文件构建）
+
+exe 内嵌一份完整的工具箱页面，断网可用：
+
+```bash
+corepack pnpm build:single     # 产出 dist-single/index.html + compress.worker.js
+```
+
+把这两个文件拷到 windows-client 的父目录（即仓库根），再 `cargo build --release` 即可嵌入。
+页面全部内联，只有 `compress.worker.js` 作为独立资源由 exe 的 `/compress.worker.js` 路由提供。
+
 项目已启用 `post-commit` 钩子（`.githooks/post-commit`，通过 `core.hooksPath` 生效）：向 `main` 提交后会自动 `git push origin main`。推送失败（离线等）不阻塞提交，只打印警告，下次提交会重试。
 
 ```bash

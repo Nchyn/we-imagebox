@@ -1,14 +1,15 @@
 {
   "name": "nchyn-toolbox",
   "private": true,
-  "version": "6.0.1",
+  "version": "6.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "build:single": "tsc -b && vite build --mode single --outDir dist-single"
   },
   "dependencies": {
     "@fluentui/react-components": "^9.72.6",
@@ -24,6 +25,7 @@
     "@vitejs/plugin-react": "^5.1.0",
     "typescript": "~5.9.3",
     "vite": "^7.1.12",
+    "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^3.2.4"
   }
 }
