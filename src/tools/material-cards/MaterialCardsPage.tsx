@@ -267,6 +267,15 @@ export default function MaterialCardsPage({ setStatus, registerCommands, onNotif
 
   const visible = useMemo(() => sorted.slice(0, count), [sorted, count]);
 
+  /**
+   * 当前结果是否全为视频。
+   * 只有整批都是视频时才把卡片画框拉高 —— 混表里图片卡片被拉高会显得空。
+   */
+  const allVideo = useMemo(
+    () => visible.length > 0 && visible.every((record) => isVideoUrl(record.url)),
+    [visible],
+  );
+
   useEffect(() => {
     setCount(PAGE_SIZE);
     // 切换工作表（table 变化）也要回到第一页，
@@ -596,7 +605,7 @@ export default function MaterialCardsPage({ setStatus, registerCommands, onNotif
               </div>
             ) : (
               <>
-                <div className="tb-grid">
+                <div className="tb-grid" data-all-video={allVideo ? 'true' : undefined}>
                   {visible.map((record) => (
                     <Card key={record.key} record={record} onOpen={() => setDetail(record)} />
                   ))}
@@ -745,15 +754,9 @@ export default function MaterialCardsPage({ setStatus, registerCommands, onNotif
 /* ── 卡片 ─────────────────────────────────────────────────── */
 
 function Card({ record, onOpen }: { record: AssetRecord; onOpen: () => void }) {
-  // 纯视频素材（单 URL 且是视频）：画框拉高，避免竖版视频两侧大片空白
-  const videoOnly = splitUrls(record.url).length === 1 && mediaType(record.url) === '视频';
+  // 是否拉高由外层 .tb-grid[data-all-video] 决定（整表全为视频时）
   return (
-    <button
-      type="button"
-      className="tb-card"
-      data-video={videoOnly ? 'true' : undefined}
-      onClick={onOpen}
-    >
+    <button type="button" className="tb-card" onClick={onOpen}>
       <div style={{ position: 'relative' }}>
         <MediaPreview record={record} hoverPlay />
         <span className="tb-media__badge">{mediaType(record.url)}</span>
