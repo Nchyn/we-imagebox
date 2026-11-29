@@ -138,6 +138,44 @@ cd windows-client && cargo build --release
 - exe 的版本写在 `windows-client/Cargo.toml` 与窗口标题，需与 Web 同源
 - 仅 Web 改动时不必重编 exe
 
+### 自动部署（GitHub Actions）
+
+推送到 `main` 后由 GitHub Actions 构建并部署到 EdgeOne Pages，
+**不需要 EdgeOne 绑定 Git 仓库**（避免第三方读取源码）。
+
+```
+push main
+  → pnpm install && pnpm test && pnpm build
+  → scripts/deploy-edgeone.mjs
+     ① DescribePagesProjects      校验项目是 Upload 类型
+     ② 把 dist/ 打成 artifact.zip  内存中完成，不落盘
+     ③ DescribePagesCosTempToken  拿临时 COS 凭证
+     ④ PUT 到 COS                 COS 签名 v5（HMAC-SHA1 + Content-MD5）
+     ⑤ CreatePagesDeployment      DistType=Zip, ViaMeta=Upload
+     ⑥ 轮询状态                   每 5 秒，最长 10 分钟
+```
+
+所需仓库 Secrets：
+
+| Secret | 说明 |
+|---|---|
+| `EO_API_TOKEN` | EdgeOne Pages API Token（控制台生成）|
+| `EO_PROJECT_ID` | 项目 ID，形如 `pages-xxxx`，且必须是 **Upload 类型** |
+
+本地手动部署：
+
+```bash
+pnpm build
+EO_API_TOKEN=... EO_PROJECT_ID=pages-xxx EO_CONFIRM_DEPLOY=1   node scripts/deploy-edgeone.mjs
+```
+
+先用 `EO_DRY_RUN=1` 可只打印流程、不真正部署。
+
+脚本有意不做的事：
+- **不重试 `CreatePagesDeployment`** —— 超时可能已创建成功，重复调用会多建部署
+- **生产环境必须 `EO_CONFIRM_DEPLOY=1`** —— 防止本地误跑
+- Token 只从环境变量读，不进仓库、不出现在日志（错误信息里会替换为 `[REDACTED]`）
+
 ### 内置压缩器（单文件构建）
 
 exe 内嵌一份完整的工具箱页面，断网可用：

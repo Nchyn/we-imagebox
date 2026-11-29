@@ -1,0 +1,80 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 目标环境
+        required: false
+        default: Production
+        type: choice
+        options: [Production, Preview]
+
+# 同一时间只跑一个部署；新推送排队等待，不打断正在上线的旧构建
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: 测试与构建
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 单元测试
+        run: pnpm test
+
+      - name: 构建
+        run: pnpm build
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          retention-days: 1
+
+  deploy:
+    name: 部署到 EdgeOne Pages
+    needs: build
+    runs-on: ubuntu-latest
+    # fork 的 PR 拿不到 Secrets，跳过
+    if: github.repository == 'Nchyn/we-imagebox'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: 部署
+        env:
+          EO_API_TOKEN: ${{ secrets.EO_API_TOKEN }}
+          EO_PROJECT_ID: ${{ secrets.EO_PROJECT_ID }}
+          EO_ENV: ${{ inputs.environment || 'Production' }}
+          EO_CONFIRM_DEPLOY: '1'
+          EO_REGION: global
+        run: node scripts/deploy-edgeone.mjs
