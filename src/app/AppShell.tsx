@@ -104,13 +104,23 @@ export function AppShell() {
     setCommands((prev) => (sameCommands(prev, next) ? prev : next));
   }, []);
 
+  /**
+   * 错误提示用 state 自管：Fluent 的 dispatchToast 不返回 id，
+   * 拿不到就无法从内容里关闭，而错误需要常驻到用户处理完。
+   */
+  const [errorToast, setErrorToast] = useState<string | null>(null);
+
   const onNotify = useCallback(
     (message: string, intent: 'success' | 'error' | 'warning' | 'info' = 'info') => {
+      if (intent === 'error') {
+        setErrorToast(message);
+        return;
+      }
       dispatchToast(
         <Toast>
           <ToastTitle>{message}</ToastTitle>
         </Toast>,
-        { intent, timeout: intent === 'error' ? -1 : 4000 },
+        { intent, timeout: 4000 },
       );
     },
     [dispatchToast],
@@ -341,6 +351,32 @@ export function AppShell() {
           bridge={bridge}
         />
         <Toaster toasterId={toasterId} position="bottom-end" />
+
+        {/* 错误提示：常驻不自动消失，点击正文复制并关闭 */}
+        {errorToast && (
+          <div className="tb-error-toast" role="alert">
+            <button
+              type="button"
+              className="tb-error-toast__body"
+              title="点击复制错误信息并关闭"
+              onClick={() => {
+                void copyText(errorToast);
+                setErrorToast(null);
+              }}
+            >
+              {errorToast}
+            </button>
+            <button
+              type="button"
+              className="tb-error-toast__close"
+              aria-label="关闭"
+              title="关闭"
+              onClick={() => setErrorToast(null)}
+            >
+              ×
+            </button>
+          </div>
+        )}
       </div>
     </BridgeContext.Provider>
   );
@@ -454,4 +490,13 @@ function sameCommands(a: ToolCommand[], b: ToolCommand[]): boolean {
     }
   }
   return true;
+}
+
+/** 复制文本到剪贴板；失败时静默（错误提示本身不该再抛错误）。 */
+async function copyText(value: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(value);
+  } catch {
+    /* 剪贴板不可用，忽略 */
+  }
 }

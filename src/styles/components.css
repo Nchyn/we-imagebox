@@ -1303,3 +1303,61 @@ a.tb-media__placeholder:hover {
   background: #2b2b2b;
   white-space: nowrap;
 }
+
+/* ── 错误提示（常驻，点击复制并关闭） ─────────────────────────
+   不用 Fluent Toast：它的 dispatchToast 不返回 id，无法从内容里关闭。
+   固定在右下角，与 Toaster 位置错开，避免遮挡。 */
+
+.tb-error-toast {
+  position: fixed;
+  right: 16px;
+  bottom: 56px;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-start;
+  gap: 0;
+  max-width: min(560px, calc(100vw - 32px));
+  background: #1b1b1b;
+  border: 1px solid #d13438;
+  border-left: 4px solid #d13438;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  color: #ffffff;
+}
+
+.tb-error-toast__body {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 14px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--fontSizeBase300);
+  line-height: 1.5;
+  text-align: left;
+  word-break: break-word;
+  cursor: copy;
+}
+
+.tb-error-toast__body:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.tb-error-toast__close {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin: 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tb-error-toast__close:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
