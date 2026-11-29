@@ -8,17 +8,18 @@
 
 | 工具 | 能力 |
 |---|---|
-| **批量图片压缩** | 拖放 / 文件夹 / 剪贴板粘贴导入；按文件名规则（`预览`、`落地页`、`-300KB`）或 14 条分辨率对照表自动定目标体积；Worker 池 + OffscreenCanvas 做质量/缩放二分搜索；ZIP 导出、目录回写、可选文件剪贴板 |
-| **图片拼接** | 按图片高度自动分组换行拼成一张长图；间距 / 外边距 / 标签 / 背景 / 最大边长可调；超出上限自动按 75% / 50% 降级；导出 JPEG |
-| **素材信息卡片** | CSV / TSV 导入，自动识别 UTF-8 / GB18030 编码、分隔符与表头行；六列自动映射；按素材聚合、排序、筛选；卡片网格 + 详情弹窗；导出 CSV |
+| **批量图片压缩** | 拖放 / 文件夹 / 粘贴导入；按文件名规则（`预览`、`落地页`、`-300KB`）或 14 条分辨率对照表自动定目标体积；Worker 池 + OffscreenCanvas 做质量/缩放二分搜索；拖入文件夹时可选「覆盖原文件夹 / 压缩后放入剪贴板 / 下载 ZIP」；单张或整批一键进系统文件剪贴板 |
+| **图片拼接** | 按图片高度自动分组换行拼成一张长图；间距 / 外边距 / 标签 / 背景（深色 / 浅色 / 自动）可调；预览即产出，PNG 超过 20MB 时等比收缩；点击预览开 1:1 查看器；导出 JPEG |
+| **素材信息卡片** | 表格导入（CSV / TSV / XLSX 多工作表），自动识别 UTF-8 / GB18030 编码、分隔符与表头行；六列自动映射；按素材 URL 聚合、排序、筛选；卡片网格（每行 5 列）+ 详情弹窗；视频悬停静音播放、弹窗自动循环播放 |
 
 ## 快速开始
 
 ```bash
 corepack pnpm install      # 需要 Node 20+
 corepack pnpm dev          # http://localhost:5180
-corepack pnpm build        # 产物在 dist/
-corepack pnpm test         # 40 个单元测试
+corepack pnpm build        # 产物在 dist/（多文件，静态托管用）
+corepack pnpm build:single # 产物在 dist-single/（单文件，嵌入 EXE 用）
+corepack pnpm test         # 78 个单元测试
 ```
 
 `base` 设为相对路径，`dist/` 可直接托管在任意静态服务器或子目录。
@@ -61,18 +62,37 @@ Manifest 还预留了 `capabilities.paletteCommands`（未来命令面板）与 
 
 ```
 src/
-  app/          AppShell · Rail · ThemeProvider · SettingsDialog · hash 路由
+  app/          AppShell · Rail · ThemeProvider · SettingsDialog · useBridgeProbe · hash 路由
   components/   EmptyState · DropZone · SettingsCard · Badge · Metrics · ProgressBar
   core/         与 React 无关的纯逻辑，可单测、可移植
     image/      文件名规则 · 分辨率表 · 目标解析 · 压缩策略 · Worker 池 · ZIP/目录输出
-    tabular/    编码探测 · 分隔符 · 表头定位 · 列映射 · 聚合 · CSV 导出
+    tabular/    编码探测 · 分隔符 · 表头定位 · 列映射 · 聚合 · XLSX 多表合并
     stitch/     排序 · 排版 · 尺寸上限降级
-    bridge/     本地剪贴板桥客户端（可选）
-  tools/        三个工具 + _template
+    bridge/     本地剪贴板桥客户端（上传 JPEG / ZIP，CORS 预检回落）
+    format.ts   formatBytes · timestampForFile · clockForFile
+  tools/
+    image-compressor/   压缩器 + dropEntries（自有拖入递归）
+    image-stitcher/     拼接器 + dropEntries · directoryInput · previewBudget（20MB 收缩）
+    material-cards/     卡片页
+    _template/          新增功能的模板
   workers/      compress.worker.ts（OffscreenCanvas 编码）
-tests/          image / tabular / stitch 三组单测
+tests/          image / tabular / stitch / xlsx / settings / previewBudget 六组单测
 docs/design.md  设计文档：令牌、侧栏规格、各工具线框、扩展契约
+public/         favicon.svg · favicon.ico
+windows-client/ Windows 原生客户端（Rust + Win32，内嵌整个工具箱）
 ```
+
+## Windows 客户端
+
+仓库内的 `windows-client/` 是一个独立编译的 EXE：原生 Win32 窗口 + 本地 HTTP 服务，
+把整个工具箱编译进去，断网可用，同时让页面把生成的 JPEG / ZIP 写入系统文件剪贴板。
+
+```bash
+corepack pnpm build:single            # 先生成单文件页面
+cd windows-client && cargo build --release
+```
+
+详见 [windows-client/README.md](windows-client/README.md)。
 
 ## 与旧实现的行为一致性
 

@@ -41,6 +41,11 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: 5180,
+      watch: {
+        // windows-client/target 是 Rust 构建产物，文件常被占用，
+        // 监听它会触发 EBUSY 让 dev server 整个崩掉
+        ignored: ['**/windows-client/**', '**/dist-single/**'],
+      },
     },
   };
 });

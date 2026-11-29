@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-single/
+windows-client/target/
 *.local
 .DS_Store
 *.tsbuildinfo
