@@ -49,7 +49,11 @@ import {
 } from '../../core/image/output';
 import { savingsPercent } from '../../core/image/compressPlan';
 import { useBridge } from '../../app/BridgeProvider';
-import { sendArchiveToClipboard, sendFileToClipboard } from '../../core/bridge/client';
+import {
+  sendArchiveToClipboard,
+  sendFileToClipboard,
+  uploadArchiveToCache,
+} from '../../core/bridge/client';
 
 type RowStatus = 'pending' | 'running' | 'done' | 'skipped' | 'error' | 'kept';
 
@@ -576,6 +580,9 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
           return;
         }
         await writeBackRef.current(output.dir, finished);
+        // 写回原文件夹的同时，也在本地服务缓存里留一份 zip 包，
+        // 方便事后直接从 exe 的缓存目录取整批结果。
+        await archiveToBridgeRef.current(finished);
       } else if (output?.kind === 'clipboard') {
         if (finished.length === 0) {
           onNotify('没有可复制的结果', 'warning');
@@ -612,8 +619,12 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
   >(null);
   /** 输出函数由后面的 useCallback 定义，这里用 ref 转发，避开声明顺序 */
   const exportZipRef = useRef<(rows: Row[], options?: { silent?: boolean }) => Promise<void>>(async () => {});
-  const writeBackRef = useRef<(dir: FileSystemDirectoryHandle, rows: Row[]) => Promise<void>>(async () => {});
+  const writeBackRef = useRef<
+    (dir: FileSystemDirectoryHandle, rows: Row[]) => Promise<{ written: number; failed: number }>
+  >(async () => ({ written: 0, failed: 0 }));
   const sendBatchToClipboardRef = useRef<(rows: Row[]) => Promise<void>>(async () => {});
+  /** 只把 zip 传到服务缓存，不碰剪贴板（覆盖模式下顺带留档） */
+  const archiveToBridgeRef = useRef<(rows: Row[]) => Promise<void>>(async () => {});
 
   /**
    * 自动压缩：导入的文件进入队列后立即开始处理，与参考站一致。
@@ -686,7 +697,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
    * 覆盖语义：同名文件直接替换。
    */
   const writeBackTo = useCallback(
-    async (root: FileSystemDirectoryHandle, targets: Row[]) => {
+    async (root: FileSystemDirectoryHandle, targets: Row[]): Promise<{ written: number; failed: number }> => {
       let written = 0;
       const failures: string[] = [];
       for (const row of targets) {
@@ -721,17 +732,54 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
       }
       if (failures.length > 0) {
         onNotify(`已覆盖 ${written} 个，失败 ${failures.length} 个`, 'warning');
-      } else {
-        onNotify(`已覆盖 ${written} 个文件到原文件夹`, 'success');
       }
+      // 全部成功时不在这里提示：由 handleArchiveToBridge 统一报「已覆盖 + 已缓存」，
+      // 避免连续弹两条成功提示。
+      return { written, failed: failures.length };
     },
     [onNotify],
+  );
+
+  /**
+   * 覆盖模式下顺带把整批结果传到本地服务缓存（不动剪贴板）。
+   * 服务不可用或失败时静默忽略 —— 写回本身已经成功，不该因此报错。
+   */
+  const handleArchiveToBridge = useCallback(
+    async (rows: Row[]) => {
+      if (bridge.state !== 'online' || !bridge.connection) return;
+      try {
+        const files = rows
+          .map((row) => {
+            const blob = resultRefs.current.get(row.id);
+            if (!blob) return null;
+            return {
+              name: joinPath(row.relativePath, row.outputName ?? row.file.name),
+              blob,
+            };
+          })
+          .filter((item): item is { name: string; blob: Blob } => item !== null);
+        if (files.length === 0) return;
+
+        const zip = await buildZip(files);
+        const uploaded = await uploadArchiveToCache(
+          bridge.connection,
+          zip.blob,
+          `覆盖留档_${timestampForFile(new Date())}.zip`,
+        );
+        onNotify(`已覆盖原文件，压缩包已存入本地缓存（${files.length} 个）`, 'success');
+        void uploaded;
+      } catch {
+        /* 留档失败不影响覆盖结果，静默忽略 */
+      }
+    },
+    [bridge.state, bridge.connection, onNotify],
   );
 
   // 把实现挂到 ref，供 runCompression 收尾时调用
   exportZipRef.current = (rows, options) => handleExportZip(rows, options);
   writeBackRef.current = (dir, rows) => writeBackTo(dir, rows);
   sendBatchToClipboardRef.current = (rows) => handleSendBatchToClipboard(rows);
+  archiveToBridgeRef.current = (rows) => handleArchiveToBridge(rows);
 
   const handleSendToClipboard = useCallback(async () => {
     if (bridge.state !== 'online' || !bridge.connection) {

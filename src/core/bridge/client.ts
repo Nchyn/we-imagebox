@@ -193,3 +193,34 @@ export async function sendFileToClipboard(
 
   return uploaded;
 }
+
+/**
+ * 只把 zip 传进服务缓存，不改动剪贴板。
+ * 覆盖原文件夹时用它在本地服务里留一份整批压缩包。
+ */
+export async function uploadArchiveToCache(
+  connection: BridgeConnection,
+  blob: Blob,
+  fileName: string,
+): Promise<UploadedArchive> {
+  if (blob.size > ARCHIVE_MAX_BYTES) {
+    throw new Error('ZIP 超过 250MB，本地服务无法接收，请分批导出。');
+  }
+
+  const post = (extraHeaders: Record<string, string>) =>
+    requestJson<UploadedArchive>(
+      `${connection.baseUrl}/api/archives`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/zip', ...extraHeaders },
+        body: blob,
+      },
+      60_000,
+    );
+
+  try {
+    return await post({ 'X-Archive-Name': encodeURIComponent(fileName) });
+  } catch {
+    return await post({});
+  }
+}
