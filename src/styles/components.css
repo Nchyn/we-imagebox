@@ -1368,7 +1368,15 @@ a.tb-media__placeholder:hover {
 
 .tb-confirm-actions {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
   width: 100%;
+}
+
+/* 三个按钮等宽平分，窄屏时才换行 */
+.tb-confirm-actions > * {
+  flex: 1 1 auto;
+  white-space: nowrap;
 }

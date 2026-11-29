@@ -465,7 +465,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
       targets?: Row[],
       output?:
         | { kind: 'zip' }
-        | { kind: 'overwrite'; dir: FileSystemDirectoryHandle }
+        | { kind: 'overwrite'; dir: FileSystemDirectoryHandle; alsoClipboard?: boolean }
         | { kind: 'clipboard' },
     ) => {
       const queue = (targets ?? rowsRef.current).filter((row) => row.status === 'pending' || row.status === 'error');
@@ -588,9 +588,8 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
           return;
         }
         await writeBackRef.current(output.dir, finished);
-        // 写回原文件夹的同时，也在本地服务缓存里留一份 zip 包，
-        // 方便事后直接从 exe 的缓存目录取整批结果。
-        await archiveToBridgeRef.current(finished);
+        // 覆盖的同时把整批结果放进系统剪贴板并留档到服务缓存
+        await archiveToBridgeRef.current(finished, output.alsoClipboard !== false);
       } else if (output?.kind === 'clipboard') {
         if (finished.length === 0) {
           onNotify('没有可复制的结果', 'warning');
@@ -621,7 +620,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
   /** 本轮任务的输出意图：拖入即决定，压缩完成后据此自动输出 */
   const autoOutputRef = useRef<
     | { kind: 'zip' }
-    | { kind: 'overwrite'; dir: FileSystemDirectoryHandle }
+    | { kind: 'overwrite'; dir: FileSystemDirectoryHandle; alsoClipboard?: boolean }
     | { kind: 'clipboard' }
     | null
   >(null);
@@ -632,7 +631,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
   >(async () => ({ written: 0, failed: 0 }));
   const sendBatchToClipboardRef = useRef<(rows: Row[]) => Promise<void>>(async () => {});
   /** 只把 zip 传到服务缓存，不碰剪贴板（覆盖模式下顺带留档） */
-  const archiveToBridgeRef = useRef<(rows: Row[]) => Promise<void>>(async () => {});
+  const archiveToBridgeRef = useRef<(rows: Row[], alsoClipboard: boolean) => Promise<void>>(async () => {});
 
   /**
    * 自动压缩：导入的文件进入队列后立即开始处理，与参考站一致。
@@ -749,11 +748,12 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
   );
 
   /**
-   * 覆盖模式下顺带把整批结果传到本地服务缓存（不动剪贴板）。
+   * 覆盖原文件夹后，把整批结果打成 zip。
+   * alsoClipboard 为 true 时同时放进系统剪贴板，否则只留档到服务缓存。
    * 服务不可用或失败时静默忽略 —— 写回本身已经成功，不该因此报错。
    */
   const handleArchiveToBridge = useCallback(
-    async (rows: Row[]) => {
+    async (rows: Row[], alsoClipboard: boolean) => {
       if (bridge.state !== 'online' || !bridge.connection) return;
       try {
         const files = rows
@@ -769,13 +769,16 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
         if (files.length === 0) return;
 
         const zip = await buildZip(files);
-        const uploaded = await uploadArchiveToCache(
-          bridge.connection,
-          zip.blob,
-          `${batchFolderNameRef.current || '覆盖留档'}_${timestampForFile(new Date())}.zip`,
-        );
-        onNotify(`已覆盖原文件，压缩包已存入本地缓存（${files.length} 个）`, 'success');
-        void uploaded;
+        const zipName = `${batchFolderNameRef.current || '覆盖留档'}_${timestampForFile(new Date())}.zip`;
+
+        if (alsoClipboard) {
+          // 直接放进剪贴板（服务端也会把 zip 存在自己的缓存目录里）
+          await sendArchiveToClipboard(bridge.connection, zip.blob, zipName);
+          onNotify(`已覆盖原文件，压缩包已放入剪贴板（${files.length} 个）`, 'success');
+        } else {
+          await uploadArchiveToCache(bridge.connection, zip.blob, zipName);
+          onNotify(`已覆盖原文件，压缩包已存入本地缓存（${files.length} 个）`, 'success');
+        }
       } catch {
         /* 留档失败不影响覆盖结果，静默忽略 */
       }
@@ -787,7 +790,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
   exportZipRef.current = (rows, options) => handleExportZip(rows, options);
   writeBackRef.current = (dir, rows) => writeBackTo(dir, rows);
   sendBatchToClipboardRef.current = (rows) => handleSendBatchToClipboard(rows);
-  archiveToBridgeRef.current = (rows) => handleArchiveToBridge(rows);
+  archiveToBridgeRef.current = (rows, alsoClipboard) => handleArchiveToBridge(rows, alsoClipboard);
 
   const handleSendToClipboard = useCallback(async () => {
     if (bridge.state !== 'online' || !bridge.connection) {
@@ -1450,43 +1453,26 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
                 </Notice>
               </div>
             </DialogContent>
-            <DialogActions fluid>
+            <DialogActions>
               <div className="tb-confirm-actions">
                 <Button
                   size="large"
-                  appearance="primary"
-                  style={{ width: '100%' }}
-                  onClick={() => {
-                    const pending = pendingFolder;
-                    setPendingFolder(null);
-                    if (!pending) return;
-                    batchFolderNameRef.current = pending.name;
-                    autoOutputRef.current = { kind: 'overwrite', dir: pending.dir };
-                    void addFiles(pending.files);
-                  }}
-                >
-                  覆盖原文件夹
-                </Button>
-                <Button
-                  size="large"
-                  style={{ width: '100%' }}
                   onClick={() => {
                     // 取消：改为 ZIP 输出，避免用户白拖一次
                     const pending = pendingFolder;
                     setPendingFolder(null);
                     if (!pending) return;
+                    batchFolderNameRef.current = pending.name;
                     autoOutputRef.current = { kind: 'zip' };
                     void addFiles(pending.files);
                   }}
                 >
                   不压缩，并下载 zip 包
                 </Button>
-                {/* 仅在本地服务在线时提供：压缩完直接放进剪贴板 */}
                 {bridge.state === 'online' && (
                   <Button
                     size="large"
                     icon={<ClipboardPasteRegular />}
-                    style={{ width: '100%' }}
                     onClick={() => {
                       const pending = pendingFolder;
                       setPendingFolder(null);
@@ -1499,6 +1485,21 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
                     压缩后放入剪贴板
                   </Button>
                 )}
+                <Button
+                  size="large"
+                  appearance="primary"
+                  onClick={() => {
+                    const pending = pendingFolder;
+                    setPendingFolder(null);
+                    if (!pending) return;
+                    batchFolderNameRef.current = pending.name;
+                    // 覆盖原文件夹的同时，也把整批结果放进系统剪贴板
+                    autoOutputRef.current = { kind: 'overwrite', dir: pending.dir, alsoClipboard: true };
+                    void addFiles(pending.files);
+                  }}
+                >
+                  覆盖原文件夹
+                </Button>
               </div>
             </DialogActions>
           </DialogBody>
