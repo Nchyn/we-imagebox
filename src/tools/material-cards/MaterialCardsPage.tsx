@@ -102,6 +102,10 @@ export default function MaterialCardsPage({ setStatus, registerCommands, onNotif
         onNotify('没有识别出任何列，请检查文件格式', 'error');
         return;
       }
+      // 粘贴/CSV 导入是全新数据源，必须清掉上一个 xlsx 的工作表，
+      // 否则工作表切换条会残留旧表，点一下就把旧数据切回来。
+      setSheetResults([]);
+      setActiveSheet('__all__');
       setText(raw);
       setFileName(source);
       setEncoding(nextEncoding);
