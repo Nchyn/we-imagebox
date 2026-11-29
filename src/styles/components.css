@@ -464,38 +464,49 @@
 }
 
 /* ── 详情弹窗的素材展示 ───────────────────────────────────────
-   与卡片里的固定画框不同：这里让素材按自身比例完整铺开，
-   不设高度上限、不出滚动条，视频带原生播放控件。 */
+   素材按自身比例完整展示、不裁切，同时受视口高度约束：
+   竖版视频若按 100% 宽度铺开会高过屏幕，底部被裁且出内部滚动条。
+   这里用 max-height 卡住画面框，宽度随比例自适应。 */
 
 .tb-detail-media {
   display: flex;
   justify-content: center;
   align-items: flex-start;
   width: 100%;
-  overflow: visible;
   background: var(--colorNeutralBackground4);
 }
 
 /* 覆盖 .tb-media 的 16:9 画框与裁切 */
 .tb-detail-media .tb-media {
   aspect-ratio: auto;
-  width: 100%;
+  width: auto;
+  max-width: 100%;
+  /* 预留弹窗标题、指标、按钮的高度，保证整段画面可见 */
+  max-height: calc(100vh - 340px);
   height: auto;
-  overflow: visible;
+  overflow: hidden;
   background: transparent;
 }
 
+/* 宽高都交给 max-* 约束，比例由 object-fit 保持 */
 .tb-detail-media .tb-media img,
 .tb-detail-media .tb-media video {
   display: block;
-  width: 100%;
+  width: auto;
   height: auto;
-  max-height: none;
+  max-width: 100%;
+  max-height: calc(100vh - 340px);
   object-fit: contain;
+}
+
+/* 竖版视频较窄，避免在宽弹窗里贴边居中显得突兀 */
+.tb-detail-media .tb-media video {
+  margin: 0 auto;
 }
 
 .tb-detail-media .tb-media__placeholder {
   min-height: 220px;
+  width: 100%;
 }
 
 /* ── 卡片网格（素材卡片） ─────────────────────────────────── */
