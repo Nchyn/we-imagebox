@@ -100,4 +100,57 @@ describe('xlsx 工作簿解析', () => {
     const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
     expect(parseWorkbook(buf).sheets).toHaveLength(0);
   });
+
+  it('图片/视频换名的同类列会归一到一列', () => {
+    const mk = (name: string, header: string[], row: string[]) => ({
+      name,
+      rawRowCount: 2,
+      table: {
+        header,
+        rows: [row],
+        delimiter: '\t' as const,
+        headerIndex: 0,
+        preamble: [],
+      },
+    });
+
+    const img = mk(
+      '图片',
+      ['日期', '图片名称', '图片URL', '展现量'],
+      ['d1', 'pic-1.jpg', 'https://a/1.jpg', '100'],
+    );
+    const vid = mk(
+      '视频',
+      ['日期', '视频名称', '视频URL', '展现量'],
+      ['d1', 'vid-1.mp4', 'https://a/1.mp4', '200'],
+    );
+
+    const merged = mergeSheets([img, vid])!;
+    // 两个介质各有一份名称/URL 列，合并后应只剩一组
+    expect(merged.header).toEqual(['日期', '名称', 'URL', '展现量']);
+    expect(merged.rows).toEqual([
+      ['d1', 'pic-1.jpg', 'https://a/1.jpg', '100'],
+      ['d1', 'vid-1.mp4', 'https://a/1.mp4', '200'],
+    ]);
+  });
+
+  it('不相关的业务列不会被错误归一', () => {
+    const mk = (name: string, header: string[], row: string[]) => ({
+      name,
+      rawRowCount: 2,
+      table: {
+        header,
+        rows: [row],
+        delimiter: '\t' as const,
+        headerIndex: 0,
+        preamble: [],
+      },
+    });
+
+    const a = mk('A', ['素材URL', '图片比例'], ['u1', '16:9']);
+    const b = mk('B', ['素材URL', '点击区域'], ['u2', 'main']);
+    const merged = mergeSheets([a, b])!;
+    // 只有一列命中后缀时不归一，保持原列名
+    expect(merged.header).toEqual(['素材URL', '图片比例', '点击区域']);
+  });
 });

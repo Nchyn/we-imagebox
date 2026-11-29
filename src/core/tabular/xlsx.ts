@@ -95,25 +95,46 @@ export function parseWorkbook(buffer: ArrayBuffer, fileName = ''): WorkbookResul
   };
 }
 
-/** 多工作表合并：列名取并集，缺失列填空，便于按素材聚合跨表统计。 */
+/**
+ * 多工作表合并：列名取并集，缺失列填空，便于按素材聚合跨表统计。
+ *
+ * 报表里同一含义的列常按介质换名（图片URL / 视频URL、图片名称 / 视频名称）。
+ * 若原样取并集，自动列映射只能命中第一个（图片URL），其余介质的行
+ * 就会丢 URL 与名称，聚合后连成一条。这里先按语义把这类列归一。
+ */
 export function mergeSheets(sheets: SheetResult[]): ParsedTable | null {
   if (sheets.length === 0) return null;
   if (sheets.length === 1) return sheets[0].table;
 
-  const columns: string[] = [];
-  const seen = new Set<string>();
+  const rawNames: string[] = [];
+  const rawSeen = new Set<string>();
   for (const sheet of sheets) {
     for (const name of sheet.table.header) {
-      if (!seen.has(name)) {
-        seen.add(name);
-        columns.push(name);
+      if (!rawSeen.has(name)) {
+        rawSeen.add(name);
+        rawNames.push(name);
       }
     }
+  }
+  const alias = buildColumnAlias(rawNames);
+
+  const columns: string[] = [];
+  const seen = new Set<string>();
+  for (const name of rawNames) {
+    const canonical = alias.get(name) ?? name;
+    if (seen.has(canonical)) continue;
+    seen.add(canonical);
+    columns.push(canonical);
   }
 
   const rows: string[][] = [];
   for (const sheet of sheets) {
-    const indexOf = new Map(sheet.table.header.map((name, index) => [name, index]));
+    const indexOf = new Map<string, number>();
+    sheet.table.header.forEach((name, index) => {
+      const canonical = alias.get(name) ?? name;
+      // 同一张表里若两列归一到同一名，保留先出现的那列
+      if (!indexOf.has(canonical)) indexOf.set(canonical, index);
+    });
     for (const row of sheet.table.rows) {
       rows.push(
         columns.map((name) => {
@@ -132,6 +153,37 @@ export function mergeSheets(sheets: SheetResult[]): ParsedTable | null {
     preamble: [],
   };
 }
+
+/**
+ * 把同一语义的多列名映射到统一名。
+ * 只处理「介质前缀 + 固定后缀」这类换名，不做模糊合并，
+ * 以免把「图片比例」之类的真正不同列也吞掉。
+ */
+function buildColumnAlias(names: string[]): Map<string, string> {
+  const alias = new Map<string, string>();
+  const bySuffix = new Map<string, string[]>();
+  for (const name of names) {
+    for (const suffix of SHARED_COLUMN_SUFFIXES) {
+      if (name.endsWith(suffix) && name !== suffix) {
+        const list = bySuffix.get(suffix) ?? [];
+        list.push(name);
+        bySuffix.set(suffix, list);
+        break;
+      }
+    }
+  }
+
+  for (const [suffix, list] of bySuffix) {
+    if (list.length < 2) continue;
+    // 统一名取后缀本身：图片URL / 视频URL → URL
+    for (const name of list) alias.set(name, suffix);
+  }
+
+  return alias;
+}
+
+/** 会因介质的「图片 / 视频」前缀而换名、但语义相同的列后缀。 */
+const SHARED_COLUMN_SUFFIXES = ['名称', 'URL', '内容预览', '预览', '比例'];
 
 export function isWorkbookFile(file: File): boolean {
   return /\.(xlsx|xlsm|xls)$/i.test(file.name);

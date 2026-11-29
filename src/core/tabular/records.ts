@@ -92,9 +92,15 @@ export function buildRecords(rows: string[][], header: string[], options: BuildO
     const rawCtr = toNumber(pick(map.ctr));
     const ctr = rawCtr > 0 ? rawCtr : impressions > 0 ? roundTo((clicks / impressions) * 100, 6) : 0;
 
+    const url = pick(map.url).trim();
+    // "-"、"—" 之类是报表里的空值占位，不能当成素材 ID，
+    // 否则几百条无关的行会因为同名 "-" 被聚成一条。
+    const idFromColumn = pick(map.id).trim();
+    const id = isPlaceholder(idFromColumn) ? '' : idFromColumn;
+
     return {
-      url: pick(map.url),
-      id: pick(map.id) || fallbackId(pick(map.url)),
+      url: isPlaceholder(url) ? '' : url,
+      id: id || fallbackId(isPlaceholder(url) ? '' : url),
       impressions,
       clicks,
       cost,
@@ -131,7 +137,23 @@ export function buildRecords(rows: string[][], header: string[], options: BuildO
 function recordKey(record: AssetRecord): string {
   if (record.id) return `id:${record.id}`;
   if (record.url) return `url:${stripQuery(record.url)}`;
-  return `row:${record.raw.join('\u0001')}`;
+  // 既无 ID 也无 URL：每条都当成独立素材，不要用整行内容当键。
+  // 报表里很多行内容完全相同（同一天同账户的同类投放），
+  // 用行内容做键会把它们错误地合成一条。
+  return `row:${record.raw.join('\u0001')}#${nextAnonymousId()}`;
+}
+
+/** 报表中表示「无值」的占位符。 */
+export function isPlaceholder(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  return /^[-—–_/\\|.．·]+$/.test(trimmed) || /^(null|n\/a|na|none|-)$/i.test(trimmed);
+}
+
+let anonymousSeq = 0;
+function nextAnonymousId(): number {
+  anonymousSeq += 1;
+  return anonymousSeq;
 }
 
 export function stripQuery(url: string): string {

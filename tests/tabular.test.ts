@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { detectDelimiter, parseTabular, toNumber, dedupeHeader, detectHeaderIndex, isSummaryRow } from '../src/core/tabular/parse';
-import { autoDetectColumns, buildRecords, totalsOf, applyFilters, stripQuery } from '../src/core/tabular/records';
+import { autoDetectColumns, buildRecords, totalsOf, applyFilters, stripQuery, isPlaceholder } from '../src/core/tabular/records';
 import { exportCsvText } from '../src/core/tabular/csvExport';
 
 const TSV = [
@@ -118,6 +118,45 @@ describe('聚合与统计', () => {
 
   it('URL 去参数用于分组键', () => {
     expect(stripQuery('https://a.com/1.jpg?x=1#y')).toBe('https://a.com/1.jpg');
+  });
+
+  it('"-" 占位名不会被当成素材 ID 聚成一条', () => {
+    // 真实报表里大量行的名称字段是 "-"，原实现会把它们全部合成一条
+    const header = ['图片名称', '图片URL', '展现量', '点击量', '消费'];
+    const rows = [
+      ['-', 'https://a/1.jpg', '100', '5', '1'],
+      ['-', 'https://a/2.jpg', '200', '8', '2'],
+      ['-', 'https://a/3.jpg', '300', '9', '3'],
+    ];
+    const map = autoDetectColumns(header);
+    const records = buildRecords(rows, header, { map, aggregate: true });
+    expect(records).toHaveLength(3);
+    expect(records.every((record) => record.id !== '-')).toBe(true);
+    // ID 缺失时回落到 URL 末段
+    expect(records[0].id).toBe('1.jpg');
+  });
+
+  it('既无 ID 也无 URL 的行各自独立，不会互相合并', () => {
+    const header = ['图片名称', '图片URL', '展现量', '点击量', '消费'];
+    const rows = [
+      ['-', '-', '100', '5', '1'],
+      ['-', '-', '100', '5', '1'],
+      ['-', '-', '100', '5', '1'],
+    ];
+    const map = autoDetectColumns(header);
+    const records = buildRecords(rows, header, { map, aggregate: true });
+    // 三行内容完全相同，但不应合并成一条
+    expect(records).toHaveLength(3);
+    expect(totalsOf(records).impressions).toBe(300);
+  });
+
+  it('占位符判定覆盖常见写法', () => {
+    for (const value of ['', ' ', '-', '—', '–', 'N/A', 'null', '/']) {
+      expect(isPlaceholder(value)).toBe(true);
+    }
+    for (const value of ['素材A', 'a.jpg', '12345']) {
+      expect(isPlaceholder(value)).toBe(false);
+    }
   });
 });
 

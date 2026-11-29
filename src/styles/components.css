@@ -526,6 +526,19 @@
   color: var(--colorNeutralForeground3);
   font-size: var(--fontSizeBase100);
   gap: 4px;
+  text-align: center;
+  padding: 0 8px;
+}
+
+/* 加载失败时退化为可点开的链接 */
+a.tb-media__placeholder {
+  text-decoration: none;
+  cursor: pointer;
+}
+
+a.tb-media__placeholder:hover {
+  color: var(--colorBrandForeground1);
+  text-decoration: underline;
 }
 
 .tb-media__badge {

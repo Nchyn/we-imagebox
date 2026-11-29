@@ -782,13 +782,33 @@ function Card({ record, onOpen }: { record: AssetRecord; onOpen: () => void }) {
 function MediaPreview({ record, large }: { record: AssetRecord; large?: boolean }) {
   const urls = splitUrls(record.url);
   const [failed, setFailed] = useState(false);
+  const mediaStyle = large ? { width: '100%', aspectRatio: '16 / 9' } : undefined;
 
-  if (urls.length === 0 || failed) {
+  // 有 URL 但加载不出来（防盗链、已过期等）：
+  // 给一个可点开的链接，比只写「加载失败」有用。
+  if (failed && urls.length > 0) {
     return (
-      <div className="tb-media" style={large ? { width: '100%', aspectRatio: '16 / 9' } : undefined}>
+      <div className="tb-media" style={mediaStyle}>
+        <a
+          className="tb-media__placeholder"
+          href={urls[0]}
+          target="_blank"
+          rel="noreferrer noopener"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <ImageRegular fontSize={28} />
+          <span>无法预览，点击打开原始素材</span>
+        </a>
+      </div>
+    );
+  }
+
+  if (urls.length === 0) {
+    return (
+      <div className="tb-media" style={mediaStyle}>
         <div className="tb-media__placeholder">
-          {record.url ? <ImageRegular fontSize={28} /> : <ImageRegular fontSize={28} />}
-          <span>{record.url ? '素材加载失败' : '无素材 URL'}</span>
+          <ImageRegular fontSize={28} />
+          <span>无素材 URL</span>
         </div>
       </div>
     );
@@ -796,7 +816,7 @@ function MediaPreview({ record, large }: { record: AssetRecord; large?: boolean 
 
   if (isVideoUrl(urls[0])) {
     return (
-      <div className="tb-media" style={large ? { width: '100%', aspectRatio: '16 / 9' } : undefined}>
+      <div className="tb-media" style={mediaStyle}>
         <video src={urls[0]} muted loop playsInline preload="metadata" onError={() => setFailed(true)} />
       </div>
     );
@@ -804,10 +824,7 @@ function MediaPreview({ record, large }: { record: AssetRecord; large?: boolean 
 
   if (urls.length > 1) {
     return (
-      <div
-        className="tb-media tb-media--multi"
-        style={large ? { width: '100%', aspectRatio: '16 / 9' } : undefined}
-      >
+      <div className="tb-media tb-media--multi" style={mediaStyle}>
         {urls.map((url) => (
           <img key={url} src={url} alt="" loading="lazy" onError={() => setFailed(true)} />
         ))}
@@ -816,7 +833,7 @@ function MediaPreview({ record, large }: { record: AssetRecord; large?: boolean 
   }
 
   return (
-    <div className="tb-media" style={large ? { width: '100%', aspectRatio: '16 / 9' } : undefined}>
+    <div className="tb-media" style={mediaStyle}>
       <img src={urls[0]} alt="" loading="lazy" onError={() => setFailed(true)} />
     </div>
   );
