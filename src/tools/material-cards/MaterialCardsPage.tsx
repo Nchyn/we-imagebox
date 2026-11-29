@@ -77,6 +77,8 @@ export default function MaterialCardsPage({ setStatus, registerCommands, onNotif
   const [detail, setDetail] = useState<AssetRecord | null>(null);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
+  /** 首页内联粘贴框的内容 */
+  const [homePaste, setHomePaste] = useState('');
   const [, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   /** xlsx 的各个工作表；CSV/TSV 导入时为空 */
@@ -362,6 +364,7 @@ export default function MaterialCardsPage({ setStatus, registerCommands, onNotif
       />
 
       {!table ? (
+        <div className="tb-home">
         <div className="tb-surface">
           <div className="tb-surface__body" style={{ padding: 0 }}>
             <EmptyState
@@ -393,10 +396,45 @@ export default function MaterialCardsPage({ setStatus, registerCommands, onNotif
             />
           </div>
         </div>
+
+          {/* 首页直接粘贴：不必再点按钮开弹窗 */}
+          <div className="tb-paste-inline">
+            <div className="tb-paste-inline__head">
+              <span className="tb-paste-inline__title">
+                <ImageRegular /> 或直接粘贴表格数据
+              </span>
+              <span className="tb-muted">
+                从 Excel / 报表系统复制后粘贴到下方，制表符或逗号分隔均可
+              </span>
+            </div>
+            <Textarea
+              value={homePaste}
+              onChange={(_, data) => setHomePaste(data.value)}
+              rows={5}
+              placeholder={'素材URL\t素材ID\t展现\t点击\t消费\nhttps://…\t素材 A\t12000\t300\t520.00'}
+              style={{ fontFamily: 'var(--fontFamilyMonospace)' }}
+            />
+            <div className="tb-paste-inline__actions">
+              <Button
+                appearance="primary"
+                disabled={!homePaste.trim()}
+                onClick={() => applyText(homePaste, '手动粘贴', 'utf-8')}
+              >
+                解析并生成卡片
+              </Button>
+              <Button
+                appearance="subtle"
+                disabled={!homePaste.trim()}
+                onClick={() => setHomePaste('')}
+              >
+                清空
+              </Button>
+            </div>
+          </div>
+        </div>
       ) : (
         <div className="tb-page tb-page--single">
           <div className="tb-page__main">
-            {dragging && <Notice tone="info">松开即可导入报表文件。</Notice>}
             {notice && <Notice tone="warning">{notice}</Notice>}
 
             <div className="tb-surface">
@@ -705,6 +743,21 @@ export default function MaterialCardsPage({ setStatus, registerCommands, onNotif
           </DialogBody>
         </DialogSurface>
       </Dialog>
+
+      {/* 拖入反馈：与压缩器一致的全屏遮罩 */}
+      {dragging && (
+        <div className="tb-drop-overlay" aria-hidden="true">
+          <div className="tb-drop-overlay__box">
+            <span className="tb-drop-overlay__icon">
+              <DocumentTableRegular />
+            </span>
+            <div className="tb-drop-overlay__title">松开即可导入报表</div>
+            <div className="tb-drop-overlay__hint">
+              支持 CSV / TSV / TXT / XLSX / XLS，自动识别编码、分隔符与表头
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
