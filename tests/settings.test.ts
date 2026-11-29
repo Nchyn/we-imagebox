@@ -89,9 +89,11 @@ describe('压缩参数偏好', () => {
       manualKb: 300,
       fallbackKb: 300,
       useResolutionTable: true,
+      resTableAutoDisabled: false,
       convertPngToJpeg: true,
       halveLarge: false,
       stripParams: false,
+      presetOpen: false,
     });
   });
 
@@ -111,5 +113,30 @@ describe('压缩参数偏好', () => {
     store.set('toolbox.settings.compress', JSON.stringify({ mode: 'weird' }));
     const { loadCompressPreferences } = await settings();
     expect(loadCompressPreferences().mode).toBe('filename');
+  });
+
+  it('「自动关闭」来源标记能跨会话保留', async () => {
+    const { loadCompressPreferences, saveCompressPreferences } = await settings();
+    saveCompressPreferences({
+      mode: 'manual',
+      useResolutionTable: false,
+      resTableAutoDisabled: true,
+    });
+    const reloaded = loadCompressPreferences();
+    expect(reloaded.resTableAutoDisabled).toBe(true);
+    expect(reloaded.useResolutionTable).toBe(false);
+  });
+
+  it('用户手动改开关会清掉来源标记', async () => {
+    const { loadCompressPreferences, saveCompressPreferences } = await settings();
+    saveCompressPreferences({ resTableAutoDisabled: true, useResolutionTable: false });
+    saveCompressPreferences({ useResolutionTable: true, resTableAutoDisabled: false });
+    expect(loadCompressPreferences().resTableAutoDisabled).toBe(false);
+  });
+
+  it('预设表折叠状态会被记住', async () => {
+    const { loadCompressPreferences, saveCompressPreferences } = await settings();
+    saveCompressPreferences({ presetOpen: true });
+    expect(loadCompressPreferences().presetOpen).toBe(true);
   });
 });

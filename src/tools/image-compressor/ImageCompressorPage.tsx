@@ -119,8 +119,9 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
   /**
    * 记录「分辨率自动匹配」是否是被切到手动模式时自动关闭的。
    * 只有这种情况，切回文件名优先才自动恢复；用户手动关掉的不动。
+   * 初值从本地读，否则刷新后这个来源标记会丢失，切回时漏掉恢复。
    */
-  const resolutionAutoDisabledRef = useRef(false);
+  const resolutionAutoDisabledRef = useRef(prefs.resTableAutoDisabled);
   // 默认开启：PNG 转 JPG 通常能显著减小体积
   const [convertPngToJpeg, setConvertPngToJpeg] = useState(prefs.convertPngToJpeg);
   const [halveLarge, setHalveLarge] = useState(prefs.halveLarge);
@@ -147,7 +148,15 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
   /** 等待自动压缩的行（导入后立即消费） */
   const autoQueueRef = useRef<Row[]>([]);
   const [autoTick, setAutoTick] = useState(0);
-  const [presetOpen, setPresetOpen] = useState(false);
+  const [presetOpen, setPresetOpen] = useState(prefs.presetOpen);
+
+  const togglePresetTable = useCallback(() => {
+    setPresetOpen((open) => {
+      const next = !open;
+      saveCompressPreferences({ presetOpen: next });
+      return next;
+    });
+  }, []);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const rowsRef = useRef<Row[]>([]);
@@ -168,7 +177,11 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
         setUseResolutionTable((enabled) => {
           if (enabled) {
             resolutionAutoDisabledRef.current = true;
-            saveCompressPreferences({ mode: next, useResolutionTable: false });
+            saveCompressPreferences({
+              mode: next,
+              useResolutionTable: false,
+              resTableAutoDisabled: true,
+            });
             return false;
           }
           saveCompressPreferences({ mode: next });
@@ -178,7 +191,11 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
         if (resolutionAutoDisabledRef.current) {
           resolutionAutoDisabledRef.current = false;
           setUseResolutionTable(true);
-          saveCompressPreferences({ mode: next, useResolutionTable: true });
+          saveCompressPreferences({
+            mode: next,
+            useResolutionTable: true,
+            resTableAutoDisabled: false,
+          });
         } else {
           saveCompressPreferences({ mode: next });
         }
@@ -849,7 +866,11 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
             onChange={(_, data) => {
               resolutionAutoDisabledRef.current = false;
               setUseResolutionTable(data.checked);
-              saveCompressPreferences({ useResolutionTable: data.checked });
+              // 用户自己动过就清掉「自动关闭」的来源标记
+              saveCompressPreferences({
+                useResolutionTable: data.checked,
+                resTableAutoDisabled: false,
+              });
             }}
           />
         </SettingsRow>
@@ -939,7 +960,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
             className="tb-collapse-btn"
             aria-expanded={presetOpen}
             aria-label={presetOpen ? '折叠分辨率预设表' : '展开分辨率预设表'}
-            onClick={() => setPresetOpen((prev) => !prev)}
+            onClick={togglePresetTable}
           >
             <ChevronDownRegular className="tb-collapse-btn__icon" data-open={presetOpen} />
           </button>

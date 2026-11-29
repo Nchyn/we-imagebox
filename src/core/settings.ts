@@ -106,9 +106,17 @@ export interface CompressPreferences {
   /** 文件名规则未命中时的回退目标（KB） */
   fallbackKb: number;
   useResolutionTable: boolean;
+  /**
+   * 「分辨率自动匹配」是否是被切到手动模式时自动关掉的。
+   * 只有这种情况，切回文件名优先才自动恢复；用户手动关掉的不动。
+   * 需要持久化，否则刷新后切回文件名优先会漏掉恢复动作。
+   */
+  resTableAutoDisabled: boolean;
   convertPngToJpeg: boolean;
   halveLarge: boolean;
   stripParams: boolean;
+  /** 分辨率预设表是否展开（纯展示偏好） */
+  presetOpen: boolean;
 }
 
 export const DEFAULT_COMPRESS_PREFERENCES: CompressPreferences = {
@@ -116,9 +124,11 @@ export const DEFAULT_COMPRESS_PREFERENCES: CompressPreferences = {
   manualKb: 300,
   fallbackKb: 300,
   useResolutionTable: true,
+  resTableAutoDisabled: false,
   convertPngToJpeg: true,
   halveLarge: false,
   stripParams: false,
+  presetOpen: false,
 };
 
 export function loadCompressPreferences(): CompressPreferences {
@@ -135,12 +145,17 @@ export function loadCompressPreferences(): CompressPreferences {
       raw.useResolutionTable,
       DEFAULT_COMPRESS_PREFERENCES.useResolutionTable,
     ),
+    resTableAutoDisabled: bool(
+      raw.resTableAutoDisabled,
+      DEFAULT_COMPRESS_PREFERENCES.resTableAutoDisabled,
+    ),
     convertPngToJpeg: bool(
       raw.convertPngToJpeg,
       DEFAULT_COMPRESS_PREFERENCES.convertPngToJpeg,
     ),
     halveLarge: bool(raw.halveLarge, DEFAULT_COMPRESS_PREFERENCES.halveLarge),
     stripParams: bool(raw.stripParams, DEFAULT_COMPRESS_PREFERENCES.stripParams),
+    presetOpen: bool(raw.presetOpen, DEFAULT_COMPRESS_PREFERENCES.presetOpen),
   };
 }
 
