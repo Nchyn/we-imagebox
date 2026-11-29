@@ -32,7 +32,9 @@ import { formatBytes } from '../../core/format';
 import {
   loadProcessingDefaults,
   loadStitchBackground,
+  loadStitchPreferences,
   saveStitchBackground,
+  saveStitchPreferences,
   type StitchBackground,
 } from '../../core/settings';
 import { useThemePreference } from '../../app/ThemeProvider';
@@ -106,19 +108,21 @@ const BACKGROUNDS: Record<Exclude<BackgroundKey, 'auto'>, { bg: string; cell: st
 
 export default function ImageStitcherPage({ setStatus, registerCommands, onNotify }: ToolPageProps) {
   const defaults = useMemo(() => loadProcessingDefaults(), []);
+  /** 排版与背景都从本地恢复，刷新后保持上次的设置 */
+  const prefs = useMemo(() => loadStitchPreferences(), []);
   const { resolved: themeName } = useThemePreference();
   /** ?autoDownload=0 时禁用全部导出入口，供自动化/测试使用 */
   const exportEnabled = useMemo(() => isAutoDownloadEnabled(), []);
 
   const [items, setItems] = useState<StitchItem[]>([]);
-  const [mode, setMode] = useState<GroupMode>('by-height');
-  const [gap, setGap] = useState<number>(STITCH_DEFAULTS.gap);
-  const [margin, setMargin] = useState<number>(STITCH_DEFAULTS.margin);
-  const [showLabels, setShowLabels] = useState(true);
+  const [mode, setMode] = useState<GroupMode>(prefs.mode);
+  const [gap, setGap] = useState<number>(prefs.gap);
+  const [margin, setMargin] = useState<number>(prefs.margin);
+  const [showLabels, setShowLabels] = useState(prefs.showLabels);
   const [background, setBackground] = useState<BackgroundKey>(() => loadStitchBackground());
   /** 最大边长不再暴露给用户，内部固定沿用默认值兜底 */
   const maxEdge = defaults.stitchMaxEdge;
-  const [columns, setColumns] = useState(3);
+  const [columns, setColumns] = useState(prefs.columns);
   const [layout, setLayout] = useState<StitchLayout | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   /** 预览实际渲染出的尺寸（可能为压进 20MB 而缩小过） */
@@ -143,6 +147,34 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
   /** 实际生效的背景：auto 跟随应用主题 */
   const resolvedBackground = background === 'auto' ? themeName : background;
   const palette = BACKGROUNDS[resolvedBackground];
+
+  /* ── 参数偏好：改动即写盘，刷新后仍生效 ───────────────────── */
+
+  const changeMode = useCallback((next: GroupMode) => {
+    setMode(next);
+    saveStitchPreferences({ mode: next });
+  }, []);
+
+  const changeGap = useCallback((next: number) => {
+    setGap(next);
+    saveStitchPreferences({ gap: next });
+  }, []);
+
+  const changeMargin = useCallback((next: number) => {
+    setMargin(next);
+    saveStitchPreferences({ margin: next });
+  }, []);
+
+  const changeShowLabels = useCallback((next: boolean) => {
+    setShowLabels(next);
+    saveStitchPreferences({ showLabels: next });
+  }, []);
+
+  const changeColumns = useCallback((next: number) => {
+    const value = Math.max(1, Math.min(10, next || 3));
+    setColumns(value);
+    saveStitchPreferences({ columns: value });
+  }, []);
 
   /* ── 导入 ─────────────────────────────────────────────────── */
 
@@ -451,7 +483,7 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
     <aside className="tb-page__aside">
       <SettingsCard title="排版">
         <Field label="分组方式">
-          <Select value={mode} onChange={(_, data) => setMode(data.value as GroupMode)}>
+          <Select value={mode} onChange={(_, data) => changeMode(data.value as GroupMode)}>
             <option value="by-height">按图片高度分组（默认）</option>
             <option value="single-row">全部一行</option>
             <option value="grid">固定列数网格</option>
@@ -464,7 +496,7 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
               min={1}
               max={10}
               value={String(columns)}
-              onChange={(_, data) => setColumns(Math.max(1, Math.min(10, Number(data.value) || 3)))}
+              onChange={(_, data) => changeColumns(Number(data.value))}
             />
           </Field>
         )}
@@ -473,7 +505,7 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
             min={0}
             max={60}
             value={gap}
-            onChange={(_, data) => setGap(data.value)}
+            onChange={(_, data) => changeGap(data.value)}
             style={{ width: 130 }}
           />
         </SettingsRow>
@@ -482,12 +514,12 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
             min={0}
             max={80}
             value={margin}
-            onChange={(_, data) => setMargin(data.value)}
+            onChange={(_, data) => changeMargin(data.value)}
             style={{ width: 130 }}
           />
         </SettingsRow>
         <SettingsRow label="显示文件名">
-          <Switch checked={showLabels} onChange={(_, data) => setShowLabels(data.checked)} />
+          <Switch checked={showLabels} onChange={(_, data) => changeShowLabels(data.checked)} />
         </SettingsRow>
         <SettingsRow label="背景">
           <Button

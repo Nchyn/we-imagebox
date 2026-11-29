@@ -31,7 +31,10 @@ import {
 import type { ToolPageProps } from '../types';
 import { Badge, DropZone, EmptyState, Notice, ProgressBar, SettingsCard, SettingsRow } from '../../components/ui';
 import { formatBytes, formatBytesCompact, formatPercent } from '../../core/format';
-import { loadProcessingDefaults } from '../../core/settings';
+import {
+  loadCompressPreferences,
+  saveCompressPreferences,
+} from '../../core/settings';
 import { matchFilenameTarget } from '../../core/image/filename';
 import { resolveTarget, kbToBytes, type TargetMode, type ResolvedTarget } from '../../core/image/targetResolver';
 import { RESOLUTION_TARGETS } from '../../core/image/resolutionTargets';
@@ -103,24 +106,25 @@ function isAutoDownloadEnabled(): boolean {
 }
 
 export default function ImageCompressorPage({ setStatus, registerCommands, onNotify }: ToolPageProps) {
-  const defaults = useMemo(() => loadProcessingDefaults(), []);
+  /** 参数偏好从本地恢复，刷新后保持上次的设置 */
+  const prefs = useMemo(() => loadCompressPreferences(), []);
   const support = useMemo(detectFileSystemSupport, []);
   const bridge = useBridge();
 
   const [rows, setRows] = useState<Row[]>([]);
-  const [mode, setMode] = useState<TargetMode>('filename');
-  const [manualKb, setManualKb] = useState(defaults.fallbackKb);
-  const [fallbackKb, setFallbackKb] = useState(defaults.fallbackKb);
-  const [useResolutionTable, setUseResolutionTable] = useState(true);
+  const [mode, setMode] = useState<TargetMode>(prefs.mode);
+  const [manualKb, setManualKb] = useState(prefs.manualKb);
+  const [fallbackKb, setFallbackKb] = useState(prefs.fallbackKb);
+  const [useResolutionTable, setUseResolutionTable] = useState(prefs.useResolutionTable);
   /**
    * 记录「分辨率自动匹配」是否是被切到手动模式时自动关闭的。
    * 只有这种情况，切回文件名优先才自动恢复；用户手动关掉的不动。
    */
   const resolutionAutoDisabledRef = useRef(false);
   // 默认开启：PNG 转 JPG 通常能显著减小体积
-  const [convertPngToJpeg, setConvertPngToJpeg] = useState(true);
-  const [halveLarge, setHalveLarge] = useState(false);
-  const [stripParams, setStripParams] = useState(false);
+  const [convertPngToJpeg, setConvertPngToJpeg] = useState(prefs.convertPngToJpeg);
+  const [halveLarge, setHalveLarge] = useState(prefs.halveLarge);
+  const [stripParams, setStripParams] = useState(prefs.stripParams);
   const [filter, setFilter] = useState<'all' | RowStatus>('all');
   const [query, setQuery] = useState('');
   const [sortKey, setSortKey] = useState<'name' | 'size' | 'result' | 'savings'>('name');
@@ -164,14 +168,19 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
         setUseResolutionTable((enabled) => {
           if (enabled) {
             resolutionAutoDisabledRef.current = true;
+            saveCompressPreferences({ mode: next, useResolutionTable: false });
             return false;
           }
+          saveCompressPreferences({ mode: next });
           return enabled;
         });
       } else {
         if (resolutionAutoDisabledRef.current) {
           resolutionAutoDisabledRef.current = false;
           setUseResolutionTable(true);
+          saveCompressPreferences({ mode: next, useResolutionTable: true });
+        } else {
+          saveCompressPreferences({ mode: next });
         }
       }
 
@@ -840,6 +849,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
             onChange={(_, data) => {
               resolutionAutoDisabledRef.current = false;
               setUseResolutionTable(data.checked);
+              saveCompressPreferences({ useResolutionTable: data.checked });
             }}
           />
         </SettingsRow>
@@ -852,8 +862,13 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
             contentAfter={<span>KB</span>}
             onChange={(_, data) => {
               const next = Math.max(10, Number(data.value) || 10);
-              if (mode === 'manual') setManualKb(next);
-              else setFallbackKb(next);
+              if (mode === 'manual') {
+                setManualKb(next);
+                saveCompressPreferences({ manualKb: next });
+              } else {
+                setFallbackKb(next);
+                saveCompressPreferences({ fallbackKb: next });
+              }
             }}
             style={{ width: 139 }}
           />
@@ -873,6 +888,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
                 onClick={() => {
                   switchMode('manual');
                   setManualKb(preset.kb);
+                  saveCompressPreferences({ manualKb: preset.kb });
                 }}
               >
                 {preset.label}
@@ -885,13 +901,31 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
       {/* 3. 处理选项 */}
       <SettingsCard title="处理选项">
         <SettingsRow label="PNG 转 JPG" hint="转为高质量 JPEG，通常能显著缩小">
-          <Switch checked={convertPngToJpeg} onChange={(_, data) => setConvertPngToJpeg(data.checked)} />
+          <Switch
+            checked={convertPngToJpeg}
+            onChange={(_, data) => {
+              setConvertPngToJpeg(data.checked);
+              saveCompressPreferences({ convertPngToJpeg: data.checked });
+            }}
+          />
         </SettingsRow>
         <SettingsRow label="超过 40MB 时尺寸减半" hint="先减半再压缩，避免超大图卡顿">
-          <Switch checked={halveLarge} onChange={(_, data) => setHalveLarge(data.checked)} />
+          <Switch
+            checked={halveLarge}
+            onChange={(_, data) => {
+              setHalveLarge(data.checked);
+              saveCompressPreferences({ halveLarge: data.checked });
+            }}
+          />
         </SettingsRow>
         <SettingsRow label="清除文件名体积参数" hint="例如 logo-300KB.png → logo.png">
-          <Switch checked={stripParams} onChange={(_, data) => setStripParams(data.checked)} />
+          <Switch
+            checked={stripParams}
+            onChange={(_, data) => {
+              setStripParams(data.checked);
+              saveCompressPreferences({ stripParams: data.checked });
+            }}
+          />
         </SettingsRow>
       </SettingsCard>
 
