@@ -144,8 +144,13 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
    */
   const [pendingFolder, setPendingFolder] = useState<{
     dir: FileSystemDirectoryHandle;
+    /** 拖入的文件夹名，用作 zip 包名 */
+    name: string;
     files: { file: File; relativePath: string }[];
   } | null>(null);
+
+  /** 当前批次来自哪个文件夹（用于 zip 命名）；非文件夹批次为空 */
+  const batchFolderNameRef = useRef<string>('');
 
   const poolRef = useRef<CompressWorkerPool | null>(null);
   const cancelRef = useRef(false);
@@ -232,6 +237,8 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
       // 丢弃上一批：批次号 +1 让旧结果失效，取消进行中的任务，回收 URL
       batchIdRef.current += 1;
       cancelRef.current = true;
+      // 新批次默认不属于任何文件夹，等覆盖确认时再写入
+      batchFolderNameRef.current = '';
       autoQueueRef.current = [];
       rowsRef.current.forEach((row) => {
         if (row.previewUrl) URL.revokeObjectURL(row.previewUrl);
@@ -313,7 +320,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
       }
 
       // 与拖入文件夹一致：先确认是否覆盖
-      setPendingFolder({ dir, files: collected });
+      setPendingFolder({ dir, name: dir.name, files: collected });
       return;
     }
     folderInputRef.current?.click();
@@ -399,6 +406,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
               // 交给确认对话框，确认后覆盖
               setPendingFolder({
                 dir: handle as FileSystemDirectoryHandle,
+                name: (handle as FileSystemDirectoryHandle).name,
                 files: collected,
               });
               return;
@@ -764,7 +772,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
         const uploaded = await uploadArchiveToCache(
           bridge.connection,
           zip.blob,
-          `覆盖留档_${timestampForFile(new Date())}.zip`,
+          `${batchFolderNameRef.current || '覆盖留档'}_${timestampForFile(new Date())}.zip`,
         );
         onNotify(`已覆盖原文件，压缩包已存入本地缓存（${files.length} 个）`, 'success');
         void uploaded;
@@ -863,7 +871,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
         await sendArchiveToClipboard(
           bridge.connection,
           zip.blob,
-          `本批压缩_${timestampForFile(new Date())}.zip`,
+          `${batchFolderNameRef.current || '本批压缩'}_${timestampForFile(new Date())}.zip`,
         );
         onNotify(`已把 ${files.length} 个文件打包放入剪贴板`, 'success');
       } catch (error) {
@@ -1452,6 +1460,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
                     const pending = pendingFolder;
                     setPendingFolder(null);
                     if (!pending) return;
+                    batchFolderNameRef.current = pending.name;
                     autoOutputRef.current = { kind: 'overwrite', dir: pending.dir };
                     void addFiles(pending.files);
                   }}
@@ -1482,6 +1491,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
                       const pending = pendingFolder;
                       setPendingFolder(null);
                       if (!pending) return;
+                      batchFolderNameRef.current = pending.name;
                       autoOutputRef.current = { kind: 'clipboard' };
                       void addFiles(pending.files);
                     }}
