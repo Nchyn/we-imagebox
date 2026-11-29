@@ -1361,3 +1361,14 @@ a.tb-media__placeholder:hover {
 .tb-error-toast__close:hover {
   background: rgba(255, 255, 255, 0.14);
 }
+
+/* ── 覆盖确认弹窗的按钮区 ─────────────────────────────────────
+   三个按钮横排会在 480px 弹窗里挤压换行，改为纵向堆叠，
+   主操作（覆盖）在最上，危险操作与替代方案依次向下。 */
+
+.tb-confirm-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}

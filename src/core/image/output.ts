@@ -103,7 +103,13 @@ export async function pickDirectory(): Promise<FileSystemDirectoryHandle | null>
   }
 }
 
-/** 在目标目录里写文件；subPath 支持 a/b/c.png 的层级。 */
+/**
+ * 在目标目录里写文件；subPath 支持 a/b/c.png 的层级。
+ *
+ * 覆盖已存在的文件时，Windows 上若该文件仍被其他句柄占用
+ * （例如浏览器为预览持有的对象 URL），createWritable 会立刻失败。
+ * 这里对这类瞬时错误做一次短暂重试。
+ */
 export async function writeFileToDirectory(
   root: FileSystemDirectoryHandle,
   relativePath: string,
@@ -115,10 +121,23 @@ export async function writeFileToDirectory(
   for (const segment of segments) {
     dir = await dir.getDirectoryHandle(segment, { create: true });
   }
-  const handle = await dir.getFileHandle(fileName, { create: true });
-  const writable = await handle.createWritable();
-  await writable.write(blob);
-  await writable.close();
+
+  const write = async () => {
+    const handle = await dir.getFileHandle(fileName, { create: true });
+    const writable = await handle.createWritable();
+    await writable.write(blob);
+    await writable.close();
+  };
+
+  try {
+    await write();
+  } catch (error) {
+    // 文件句柄尚未释放：等一小会儿再试一次
+    const message = error instanceof Error ? error.message : String(error);
+    if (!/could not be read|permission|正在使用|being used/i.test(message)) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await write();
+  }
 }
 
 /**

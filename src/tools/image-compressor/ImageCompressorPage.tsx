@@ -693,6 +693,16 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
         try {
           const blob = resultRefs.current.get(row.id);
           if (!blob) continue;
+
+          /**
+           * 覆盖前先放掉这一行的所有对象 URL。
+           * Windows 上 createObjectURL 会对源文件持有句柄，
+           * 不释放就 createWritable() 会报
+           * 「The requested file could not be read」。
+           */
+          if (row.previewUrl) URL.revokeObjectURL(row.previewUrl);
+          if (row.outputUrl) URL.revokeObjectURL(row.outputUrl);
+
           const finalName = outputNameRef.current.get(row.id) ?? row.outputName ?? row.file.name;
           const relative = row.relativePath.includes('/')
             ? joinPath(row.relativePath, finalName)
@@ -1369,7 +1379,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
         }}
         modalType="modal"
       >
-        <DialogSurface style={{ maxWidth: 480 }}>
+        <DialogSurface style={{ maxWidth: 640 }}>
           <DialogBody>
             <DialogTitle>覆盖原文件夹？</DialogTitle>
             <DialogContent>
@@ -1384,52 +1394,54 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
                 </Notice>
               </div>
             </DialogContent>
-            <DialogActions>
-              <Button
-                size="large"
-                style={{ whiteSpace: 'nowrap', minWidth: 176 }}
-                onClick={() => {
-                  // 取消：改为 ZIP 输出，避免用户白拖一次
-                  const pending = pendingFolder;
-                  setPendingFolder(null);
-                  if (!pending) return;
-                  autoOutputRef.current = { kind: 'zip' };
-                  void addFiles(pending.files);
-                }}
-              >
-                不压缩，并下载 zip 包
-              </Button>
-              {/* 仅在本地服务在线时提供：压缩完直接放进剪贴板 */}
-              {bridge.state === 'online' && (
+            <DialogActions fluid>
+              <div className="tb-confirm-actions">
                 <Button
                   size="large"
-                  icon={<ClipboardPasteRegular />}
-                  style={{ whiteSpace: 'nowrap' }}
+                  appearance="primary"
+                  style={{ width: '100%' }}
                   onClick={() => {
                     const pending = pendingFolder;
                     setPendingFolder(null);
                     if (!pending) return;
-                    autoOutputRef.current = { kind: 'clipboard' };
+                    autoOutputRef.current = { kind: 'overwrite', dir: pending.dir };
                     void addFiles(pending.files);
                   }}
                 >
-                  压缩后放入剪贴板
+                  覆盖原文件夹
                 </Button>
-              )}
-              <Button
-                size="large"
-                appearance="primary"
-                style={{ minWidth: 96 }}
-                onClick={() => {
-                  const pending = pendingFolder;
-                  setPendingFolder(null);
-                  if (!pending) return;
-                  autoOutputRef.current = { kind: 'overwrite', dir: pending.dir };
-                  void addFiles(pending.files);
-                }}
-              >
-                覆盖
-              </Button>
+                <Button
+                  size="large"
+                  style={{ width: '100%' }}
+                  onClick={() => {
+                    // 取消：改为 ZIP 输出，避免用户白拖一次
+                    const pending = pendingFolder;
+                    setPendingFolder(null);
+                    if (!pending) return;
+                    autoOutputRef.current = { kind: 'zip' };
+                    void addFiles(pending.files);
+                  }}
+                >
+                  不压缩，并下载 zip 包
+                </Button>
+                {/* 仅在本地服务在线时提供：压缩完直接放进剪贴板 */}
+                {bridge.state === 'online' && (
+                  <Button
+                    size="large"
+                    icon={<ClipboardPasteRegular />}
+                    style={{ width: '100%' }}
+                    onClick={() => {
+                      const pending = pendingFolder;
+                      setPendingFolder(null);
+                      if (!pending) return;
+                      autoOutputRef.current = { kind: 'clipboard' };
+                      void addFiles(pending.files);
+                    }}
+                  >
+                    压缩后放入剪贴板
+                  </Button>
+                )}
+              </div>
             </DialogActions>
           </DialogBody>
         </DialogSurface>
