@@ -137,9 +137,9 @@ export function SettingsDialog({
 
               {tab === 'about' && (
                 <div className="tb-stack">
-                  <Section title="工具箱" description="本地优先的图像与数据工具集合，所有处理都在浏览器内完成。">
+                  <Section title="工具箱" description="图像与数据工具集合，三个功能共用一套 Fluent Design 外壳。">
                     <div className="tb-muted">
-                      版本 0.1.0 · 三个工具：批量图片压缩、图片拼接、素材信息卡片。
+                      版本 1.0.0 · 三个工具：批量图片压缩、图片拼接、素材信息卡片。
                     </div>
                   </Section>
                   <Divider />
@@ -155,11 +155,6 @@ export function SettingsDialog({
                         <code>Esc</code> 关闭浮层、抽屉或预览
                       </li>
                     </ul>
-                  </Section>
-                  <Section title="隐私" description="无遥测、无上传。素材仅在本机内存中处理。">
-                    <div className="tb-muted">
-                      旧版页面中的统计脚本未迁移；本地服务只在可选的剪贴板功能中被动调用。
-                    </div>
                   </Section>
                 </div>
               )}

@@ -1,6 +1,6 @@
 # Nchyn Toolbox 设计文档
 
-**版本** v1.0 · **状态** 已定稿 · **目标形态** 纯前端 SPA · **首期范围** 批量图片压缩 / 图片拼接 / 素材信息卡片
+**版本** v1.1 · **文档对应应用版本** 1.0.0 · **状态** 已定稿 · **目标形态** 纯前端 SPA · **首期范围** 批量图片压缩 / 图片拼接 / 素材信息卡片
 
 ---
 
@@ -16,7 +16,7 @@
 4. 建立**功能注册机制**：新增工具 = 新增一个目录 + 一个 manifest 文件，外壳零改动。
 5. 压缩、CSV 解析、拼接排版三类核心算法**抽离为与框架无关的 core 模块**并保留行为一致性。
 
-非目标：不做后端、不上传任何素材、不改动 Rust 客户端、本期不含充值 / 转账生成器、不做账号体系与遥测（旧版的 GA / 百度统计不迁移）。
+非目标：不做后端、不改动 Rust 客户端、本期不含充值 / 转账生成器、不做账号体系。
 
 ---
 
@@ -29,7 +29,7 @@
 | 层级可预测 | 表面层级固定为 L0 壁纸 / L1 内容表面 / L2 卡片 / L3 浮层（对话框、菜单）；阴影只用于 L3 |
 | 动效克制 | 只用于状态变化：导航 200ms、悬停 150ms、浮层进出 250ms；`prefers-reduced-motion` 下全部归零 |
 | 无障碍 | 全键盘可达、焦点环 2px accent、对比度 ≥ 4.5:1、`forced-colors` 强制对比适配 |
-| 本地优先 | 所有处理在浏览器内完成，状态只写 localStorage，无网络请求（本地服务探测除外） |
+| 客户端内处理 | 所有处理在浏览器内完成，状态只写 localStorage |
 
 ---
 
@@ -247,7 +247,7 @@ const manifests = import.meta.glob<{ default: ToolMeta }>(['./*/manifest.ts', '!
 
 ## 8. 技术架构
 
-**选型**：React + TypeScript + Vite；UI 层用 `@fluentui/react-components` v9 + `@fluentui/react-icons`（官方 Fluent 2 实现，自带主题、令牌、高对比、无障碍基座）；状态用 `useReducer` + Context，不引入状态库；测试用 Vitest；无遥测、无网络字体。
+**选型**：React + TypeScript + Vite；UI 层用 `@fluentui/react-components` v9 + `@fluentui/react-icons`（官方 Fluent 2 实现，自带主题、令牌、高对比、无障碍基座）；状态用 `useReducer` + Context，不引入状态库；测试用 Vitest；使用系统字体。
 
 ```
 src/

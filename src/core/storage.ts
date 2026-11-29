@@ -1,4 +1,4 @@
-/** 安全 localStorage 封装：file:// 或隐私模式下静默降级。 */
+/** 安全 localStorage 封装：file:// 或浏览器禁止存储时静默降级。 */
 export const STORAGE_PREFIX = 'toolbox.';
 
 export function readSetting<T>(key: string, fallback: T): T {
