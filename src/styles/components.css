@@ -467,8 +467,27 @@
 
 .tb-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  /* 一行最多 5 列：宽度足够时按 5 等分，窄屏自动减列 */
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
+}
+
+@media (max-width: 1180px) {
+  .tb-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 940px) {
+  .tb-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .tb-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .tb-card {
@@ -493,24 +512,35 @@
 
 .tb-media {
   position: relative;
+  /* 固定画框比例，素材按原比例完整放入，不裁切 */
   aspect-ratio: 16 / 9;
   background: var(--colorNeutralBackground4);
   overflow: hidden;
   display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .tb-media img,
 .tb-media video {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  /* contain：完整显示整张图/整段画面，不裁切也不拉伸 */
+  object-fit: contain;
   display: block;
+}
+
+.tb-media--multi {
+  gap: 1px;
 }
 
 .tb-media--multi img {
   flex: 1 1 0;
   min-width: 0;
-  object-fit: cover;
+  max-width: 50%;
+  object-fit: contain;
   border-right: 1px solid var(--colorNeutralStroke2);
 }
 

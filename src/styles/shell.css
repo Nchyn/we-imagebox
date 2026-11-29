@@ -436,6 +436,11 @@
   padding-right: 4px;
 }
 
+/* 无侧栏的工具（素材卡片）用单列，避免留出 300px 空白 */
+.tb-page--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .tb-page__aside {
   /* 独立滚动：不再 sticky，改为自身滚动容器 */
   display: flex;

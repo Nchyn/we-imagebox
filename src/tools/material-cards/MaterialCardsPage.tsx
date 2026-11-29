@@ -21,14 +21,13 @@ import {
   ArrowDownloadRegular,
   ArrowSortDownRegular,
   DocumentTableRegular,
-  FilterRegular,
   ImageRegular,
   OpenRegular,
   SettingsRegular,
 } from '@fluentui/react-icons';
 
 import type { ToolPageProps } from '../types';
-import { Badge, EmptyState, Metrics, Notice, SettingsCard, SettingsRow } from '../../components/ui';
+import { Badge, EmptyState, Metrics, Notice } from '../../components/ui';
 import { formatCount, formatMoney, formatNumber, formatPercent } from '../../core/format';
 import { decodeBytes, encodingLabel, type DetectedEncoding } from '../../core/tabular/encoding';
 import {
@@ -389,7 +388,7 @@ export default function MaterialCardsPage({ setStatus, registerCommands, onNotif
           </div>
         </div>
       ) : (
-        <div className="tb-page">
+        <div className="tb-page tb-page--single">
           <div className="tb-page__main">
             {dragging && <Notice tone="info">松开即可导入报表文件。</Notice>}
             {notice && <Notice tone="warning">{notice}</Notice>}
@@ -589,47 +588,6 @@ export default function MaterialCardsPage({ setStatus, registerCommands, onNotif
             )}
           </div>
 
-          <aside className="tb-page__aside">
-            <SettingsCard title="数据概览">
-              <SettingsRow label="源行数">
-                <span className="tb-mono">{table.rows.length}</span>
-              </SettingsRow>
-              <SettingsRow label="聚合后素材">
-                <span className="tb-mono">{records.length}</span>
-              </SettingsRow>
-              <SettingsRow label="当前结果">
-                <span className="tb-mono">{sorted.length}</span>
-              </SettingsRow>
-              <SettingsRow label="表头行号">
-                <span className="tb-mono">第 {table.headerIndex + 1} 行</span>
-              </SettingsRow>
-            </SettingsCard>
-
-            <SettingsCard title="列映射状态" description="自动检测结果，可在上方「列映射」中调整。">
-              {(Object.keys(FIELD_LABELS) as (keyof ColumnMap)[]).map((field) => (
-                <SettingsRow key={field} label={FIELD_LABELS[field]}>
-                  <span className="tb-muted">
-                    {map && map[field] >= 0 ? table.header[map[field]] : '未匹配'}
-                  </span>
-                </SettingsRow>
-              ))}
-            </SettingsCard>
-
-            <SettingsCard title="导出" description="固定表头：素材URL, 素材ID, 展现, 点击, 消费, 点击率。">
-              <Button
-                appearance="primary"
-                icon={<ArrowDownloadRegular />}
-                disabled={sorted.length === 0}
-                onClick={handleExport}
-                style={{ width: '100%' }}
-              >
-                导出 CSV（{sorted.length} 条）
-              </Button>
-              <div className="tb-muted">
-                <FilterRegular /> 导出的是当前筛选与排序后的结果，带 UTF-8 BOM，可直接用 Excel 打开。
-              </div>
-            </SettingsCard>
-          </aside>
         </div>
       )}
 
@@ -678,7 +636,7 @@ export default function MaterialCardsPage({ setStatus, registerCommands, onNotif
               {detail && (
                 <div className="tb-stack">
                   <div className="tb-preview" style={{ minHeight: 220 }}>
-                    <MediaPreview record={detail} large />
+                    <MediaPreview record={detail} large autoPlay />
                   </div>
                   <Metrics
                     items={[
@@ -749,7 +707,7 @@ function Card({ record, onOpen }: { record: AssetRecord; onOpen: () => void }) {
   return (
     <button type="button" className="tb-card" onClick={onOpen}>
       <div style={{ position: 'relative' }}>
-        <MediaPreview record={record} />
+        <MediaPreview record={record} hoverPlay />
         <span className="tb-media__badge">{mediaType(record.url)}</span>
       </div>
       <div className="tb-card__body">
@@ -779,10 +737,69 @@ function Card({ record, onOpen }: { record: AssetRecord; onOpen: () => void }) {
   );
 }
 
-function MediaPreview({ record, large }: { record: AssetRecord; large?: boolean }) {
+/**
+ * 素材预览。
+ * hoverPlay：鼠标进入卡片时静音播放，离开暂停（同时只允许一个在播）。
+ * autoPlay：弹窗内打开即静音循环播放。
+ */
+function MediaPreview({
+  record,
+  large,
+  hoverPlay,
+  autoPlay,
+}: {
+  record: AssetRecord;
+  large?: boolean;
+  hoverPlay?: boolean;
+  autoPlay?: boolean;
+}) {
   const urls = splitUrls(record.url);
   const [failed, setFailed] = useState(false);
-  const mediaStyle = large ? { width: '100%', aspectRatio: '16 / 9' } : undefined;
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  // 卡片固定 16:9 画框；弹窗里改为按素材原比例展开，避免上下留大片空白
+  const mediaStyle = large
+    ? { width: '100%', aspectRatio: 'auto', maxHeight: '62vh' as const }
+    : undefined;
+
+  // 卡片悬停播放：进入播放、离开暂停，音量始终为 0
+  useEffect(() => {
+    if (!hoverPlay) return;
+    const video = videoRef.current;
+    if (!video) return;
+    const container = video.parentElement;
+    if (!container) return;
+
+    const play = () => {
+      // 先让其他视频停下，保证只有鼠标所在的那张在动
+      pauseOtherVideos(container);
+      video.muted = true;
+      const started = video.play();
+      if (started && typeof started.catch === 'function') started.catch(() => {});
+    };
+    const pause = () => {
+      video.pause();
+      video.currentTime = 0;
+    };
+
+    container.addEventListener('mouseenter', play);
+    container.addEventListener('mouseleave', pause);
+    return () => {
+      container.removeEventListener('mouseenter', play);
+      container.removeEventListener('mouseleave', pause);
+      video.pause();
+    };
+  }, [hoverPlay, urls.join('|')]);
+
+  // 弹窗内自动静音播放
+  useEffect(() => {
+    if (!autoPlay) return;
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = true;
+    video.loop = true;
+    const started = video.play();
+    if (started && typeof started.catch === 'function') started.catch(() => {});
+  }, [autoPlay, urls.join('|')]);
 
   // 有 URL 但加载不出来（防盗链、已过期等）：
   // 给一个可点开的链接，比只写「加载失败」有用。
@@ -817,7 +834,15 @@ function MediaPreview({ record, large }: { record: AssetRecord; large?: boolean 
   if (isVideoUrl(urls[0])) {
     return (
       <div className="tb-media" style={mediaStyle}>
-        <video src={urls[0]} muted loop playsInline preload="metadata" onError={() => setFailed(true)} />
+        <video
+          ref={videoRef}
+          src={urls[0]}
+          muted
+          loop
+          playsInline
+          preload="metadata"
+          onError={() => setFailed(true)}
+        />
       </div>
     );
   }
@@ -840,6 +865,14 @@ function MediaPreview({ record, large }: { record: AssetRecord; large?: boolean 
 }
 
 /* ── 工具函数 ─────────────────────────────────────────────── */
+
+/** 让页面上除指定容器外的所有视频都暂停，避免多张卡片同时出声/耗电。 */
+function pauseOtherVideos(except: Element): void {
+  for (const video of document.querySelectorAll('video')) {
+    if (except.contains(video)) continue;
+    video.pause();
+  }
+}
 
 function splitUrls(raw: string): string[] {
   return raw
