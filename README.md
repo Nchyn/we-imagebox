@@ -104,3 +104,23 @@ docs/design.md  设计文档：令牌、侧栏规格、各工具线框、扩展�
 ## 隐私
 
 无网络请求、无统计脚本、无账号。图片与表格只存在于当前标签页内存中；刷新即清空。可选桥接只与本机回环地址通信。
+
+---
+
+## 版本控制
+
+仓库：<https://github.com/Nchyn/we-imagebox>
+
+**每轮修改后必须提交并推送**，避免本地误删导致工作丢失。
+
+项目已启用 `post-commit` 钩子（`.githooks/post-commit`，通过 `core.hooksPath` 生效）：向 `main` 提交后会自动 `git push origin main`。推送失败（离线等）不阻塞提交，只打印警告，下次提交会重试。
+
+```bash
+git add -A && git commit -m "feat: ..."   # 提交后自动推送
+```
+
+首次克隆后需要启用钩子：
+
+```bash
+git config core.hooksPath .githooks
+```
