@@ -139,7 +139,7 @@ export function SettingsDialog({
                 <div className="tb-stack">
                   <Section title="工具箱" description="图像与数据工具集合，三个功能共用一套 Fluent Design 外壳。">
                     <div className="tb-muted">
-                      版本 1.0.0 · 三个工具：批量图片压缩、图片拼接、素材信息卡片。
+                      版本 6.0.1 · 三个工具：批量图片压缩、图片拼接、素材信息卡片。
                     </div>
                   </Section>
                   <Divider />
