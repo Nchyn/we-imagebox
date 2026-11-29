@@ -30,7 +30,7 @@ import {
 
 import type { ToolPageProps } from '../types';
 import { Badge, DropZone, EmptyState, Notice, ProgressBar, SettingsCard, SettingsRow } from '../../components/ui';
-import { formatBytes, formatBytesCompact, formatPercent } from '../../core/format';
+import { formatBytes, formatBytesCompact, formatPercent, timestampForFile } from '../../core/format';
 import {
   loadCompressPreferences,
   saveCompressPreferences,
@@ -49,7 +49,7 @@ import {
 } from '../../core/image/output';
 import { savingsPercent } from '../../core/image/compressPlan';
 import { useBridge } from '../../app/BridgeProvider';
-import { sendArchiveToClipboard } from '../../core/bridge/client';
+import { sendArchiveToClipboard, sendFileToClipboard } from '../../core/bridge/client';
 
 type RowStatus = 'pending' | 'running' | 'done' | 'skipped' | 'error' | 'kept';
 
@@ -451,7 +451,10 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
   const runCompression = useCallback(
     async (
       targets?: Row[],
-      output?: { kind: 'zip' } | { kind: 'overwrite'; dir: FileSystemDirectoryHandle },
+      output?:
+        | { kind: 'zip' }
+        | { kind: 'overwrite'; dir: FileSystemDirectoryHandle }
+        | { kind: 'clipboard' },
     ) => {
       const queue = (targets ?? rowsRef.current).filter((row) => row.status === 'pending' || row.status === 'error');
       if (queue.length === 0) {
@@ -573,6 +576,12 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
           return;
         }
         await writeBackRef.current(output.dir, finished);
+      } else if (output?.kind === 'clipboard') {
+        if (finished.length === 0) {
+          onNotify('没有可复制的结果', 'warning');
+          return;
+        }
+        await sendBatchToClipboardRef.current(finished);
       } else {
         await exportZipRef.current(finished, { silent: finished.length === 0 });
       }
@@ -595,10 +604,16 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
    */
   const batchIdRef = useRef(0);
   /** 本轮任务的输出意图：拖入即决定，压缩完成后据此自动输出 */
-  const autoOutputRef = useRef<{ kind: 'zip' } | { kind: 'overwrite'; dir: FileSystemDirectoryHandle } | null>(null);
+  const autoOutputRef = useRef<
+    | { kind: 'zip' }
+    | { kind: 'overwrite'; dir: FileSystemDirectoryHandle }
+    | { kind: 'clipboard' }
+    | null
+  >(null);
   /** 输出函数由后面的 useCallback 定义，这里用 ref 转发，避开声明顺序 */
   const exportZipRef = useRef<(rows: Row[], options?: { silent?: boolean }) => Promise<void>>(async () => {});
   const writeBackRef = useRef<(dir: FileSystemDirectoryHandle, rows: Row[]) => Promise<void>>(async () => {});
+  const sendBatchToClipboardRef = useRef<(rows: Row[]) => Promise<void>>(async () => {});
 
   /**
    * 自动压缩：导入的文件进入队列后立即开始处理，与参考站一致。
@@ -706,6 +721,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
   // 把实现挂到 ref，供 runCompression 收尾时调用
   exportZipRef.current = (rows, options) => handleExportZip(rows, options);
   writeBackRef.current = (dir, rows) => writeBackTo(dir, rows);
+  sendBatchToClipboardRef.current = (rows) => handleSendBatchToClipboard(rows);
 
   const handleSendToClipboard = useCallback(async () => {
     if (bridge.state !== 'online' || !bridge.connection) {
@@ -731,6 +747,75 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
       setBridgeBusy(false);
     }
   }, [bridge.state, bridge.connection, successRows, onNotify]);
+
+  /**
+   * 单张放入剪贴板。
+   * 有压缩结果用结果，没有则退回原图（你选择「任何行可用」）。
+   */
+  const handleSendRowToClipboard = useCallback(
+    async (row: Row) => {
+      if (bridge.state !== 'online' || !bridge.connection) return;
+      setBridgeBusy(true);
+      try {
+        const result = resultRefs.current.get(row.id);
+        if (result) {
+          const name = row.outputName ?? row.file.name;
+          await sendFileToClipboard(bridge.connection, result, name);
+        } else {
+          // 未处理的图直接上传原文件；服务端只收 JPEG，非 JPEG 需先转码
+          const jpeg = await toJpegBlob(row.file);
+          await sendFileToClipboard(bridge.connection, jpeg, jpegName(row.file.name));
+        }
+        onNotify(`「${row.file.name}」已放入文件剪贴板`, 'success');
+      } catch (error) {
+        onNotify(error instanceof Error ? error.message : '复制失败', 'error');
+      } finally {
+        setBridgeBusy(false);
+      }
+    },
+    [bridge.state, bridge.connection, onNotify],
+  );
+
+  /** 整批打 zip 放入剪贴板，保留相对子目录。targets 缺省用当前全部成功结果。 */
+  const handleSendBatchToClipboard = useCallback(
+    async (targets?: Row[]) => {
+      if (bridge.state !== 'online' || !bridge.connection) return;
+      const list = targets ?? successRows;
+      if (list.length === 0) {
+        onNotify('还没有可复制的结果', 'warning');
+        return;
+      }
+      setBridgeBusy(true);
+      try {
+        const files = list
+          .map((row) => {
+            const blob = resultRefs.current.get(row.id);
+            if (!blob) return null;
+            return {
+              name: joinPath(row.relativePath, row.outputName ?? row.file.name),
+              blob,
+            };
+          })
+          .filter((item): item is { name: string; blob: Blob } => item !== null);
+        if (files.length === 0) {
+          onNotify('还没有可复制的结果', 'warning');
+          return;
+        }
+        const zip = await buildZip(files);
+        await sendArchiveToClipboard(
+          bridge.connection,
+          zip.blob,
+          `本批压缩_${timestampForFile(new Date())}.zip`,
+        );
+        onNotify(`已把 ${files.length} 个文件打包放入剪贴板`, 'success');
+      } catch (error) {
+        onNotify(error instanceof Error ? error.message : '复制失败', 'error');
+      } finally {
+        setBridgeBusy(false);
+      }
+    },
+    [bridge.state, bridge.connection, successRows, onNotify],
+  );
 
   /* ── 命令栏 ───────────────────────────────────────────────── */
 
@@ -950,6 +1035,23 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
         </SettingsRow>
       </SettingsCard>
 
+      {/* 本地服务在线时才出现：整批打 zip 放进剪贴板 */}
+      {bridge.state === 'online' && (
+        <SettingsCard title="文件剪贴板">
+          <Button
+            icon={<ClipboardPasteRegular />}
+            disabled={bridgeBusy || successRows.length === 0}
+            onClick={() => void handleSendBatchToClipboard()}
+            style={{ width: '100%' }}
+          >
+            本批 {successRows.length} 个放入剪贴板
+          </Button>
+          <div className="tb-muted">
+            打包为 zip 放入系统剪贴板，可直接粘贴到资源管理器，保留目录结构。
+          </div>
+        </SettingsCard>
+      )}
+
       {/* 4. 分辨率预设表：按宽度升序，斑马纹 */}
       {/* 4. 分辨率预设表：可折叠，按宽度升序，斑马纹 */}
       <SettingsCard
@@ -1143,6 +1245,10 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
                       <SortHeader label="结果" active={sortKey === 'result'} onClick={() => setSortKey('result')} />
                       <SortHeader label="节省" active={sortKey === 'savings'} onClick={() => setSortKey('savings')} />
                       <th scope="col">状态</th>
+                      {/* 本地服务离线时整列不渲染 */}
+                      {bridge.state === 'online' && (
+                        <th scope="col" style={{ width: 44 }} aria-label="复制到剪贴板" />
+                      )}
                     </tr>
                   </thead>
                   <tbody>
@@ -1202,12 +1308,30 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
                               </Tooltip>
                             )}
                           </td>
+                          {bridge.state === 'online' && (
+                            <td style={{ width: 44 }}>
+                              <Tooltip content="放到文件剪贴板" relationship="label">
+                                <Button
+                                  size="small"
+                                  appearance="subtle"
+                                  icon={<ClipboardPasteRegular />}
+                                  disabled={bridgeBusy}
+                                  aria-label={`把 ${row.file.name} 复制到文件剪贴板`}
+                                  onClick={(event) => {
+                                    // 阻止冒泡，避免同时打开预览弹窗
+                                    event.stopPropagation();
+                                    void handleSendRowToClipboard(row);
+                                  }}
+                                />
+                              </Tooltip>
+                            </td>
+                          )}
                         </tr>
                       );
                     })}
                     {visibleRows.length === 0 && (
                       <tr>
-                        <td colSpan={8} style={{ padding: 28, textAlign: 'center', color: 'var(--colorNeutralForeground3)' }}>
+                        <td colSpan={bridge.state === 'online' ? 9 : 8} style={{ padding: 28, textAlign: 'center', color: 'var(--colorNeutralForeground3)' }}>
                           没有符合筛选条件的图片
                         </td>
                       </tr>
@@ -1275,6 +1399,23 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
               >
                 不压缩，并下载 zip 包
               </Button>
+              {/* 仅在本地服务在线时提供：压缩完直接放进剪贴板 */}
+              {bridge.state === 'online' && (
+                <Button
+                  size="large"
+                  icon={<ClipboardPasteRegular />}
+                  style={{ whiteSpace: 'nowrap' }}
+                  onClick={() => {
+                    const pending = pendingFolder;
+                    setPendingFolder(null);
+                    if (!pending) return;
+                    autoOutputRef.current = { kind: 'clipboard' };
+                    void addFiles(pending.files);
+                  }}
+                >
+                  压缩后放入剪贴板
+                </Button>
+              )}
               <Button
                 size="large"
                 appearance="primary"
@@ -1591,6 +1732,31 @@ function joinPath(relative: string, name: string): string {
   const lastSlash = relative.lastIndexOf('/');
   if (lastSlash < 0) return name;
   return `${relative.slice(0, lastSlash + 1)}${name}`;
+}
+
+/** 本地服务只接受 JPEG，未压缩的其它格式先转码。 */
+async function toJpegBlob(file: File): Promise<Blob> {
+  if (file.type === 'image/jpeg') return file;
+  const bitmap = await createImageBitmap(file);
+  const canvas = document.createElement('canvas');
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('无法创建画布');
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, 'image/jpeg', 0.95),
+  );
+  canvas.width = 0;
+  canvas.height = 0;
+  if (!blob) throw new Error('转码失败');
+  return blob;
+}
+
+/** 把任意图片名规范成 .jpg，与转码后的实际格式一致。 */
+function jpegName(name: string): string {
+  return `${name.replace(/\.[^.]+$/, '')}.jpg`;
 }
 
 async function walkDirectory(

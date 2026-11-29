@@ -95,7 +95,12 @@ export function normalizeBaseUrl(input: string): string | null {
   }
 }
 
-/** 上传 ZIP 并放到文件剪贴板。返回上传结果。 */
+/**
+ * 上传 ZIP 并放到文件剪贴板。返回上传结果。
+ *
+ * 同 sendFileToClipboard：v4 客户端的预检不放行 X-Archive-Name，
+ * 带名上传会失败，这里退回不带该头的请求（服务端自行为 zip 命名）。
+ */
 export async function sendArchiveToClipboard(
   connection: BridgeConnection,
   blob: Blob,
@@ -105,18 +110,76 @@ export async function sendArchiveToClipboard(
     throw new Error('ZIP 超过 250MB，本地服务无法接收，请分批导出。');
   }
 
-  const uploaded = await requestJson<UploadedArchive>(
-    `${connection.baseUrl}/api/archives`,
+  const post = (extraHeaders: Record<string, string>) =>
+    requestJson<UploadedArchive>(
+      `${connection.baseUrl}/api/archives`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/zip', ...extraHeaders },
+        body: blob,
+      },
+      60_000,
+    );
+
+  let uploaded: UploadedArchive;
+  try {
+    uploaded = await post({ 'X-Archive-Name': encodeURIComponent(fileName) });
+  } catch {
+    // 旧客户端不认这个头（预检被拒），退回匿名上传
+    uploaded = await post({});
+  }
+
+  await requestJson<{ ok: boolean }>(
+    `${connection.baseUrl}/api/clipboard/file`,
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/zip',
-        'X-Archive-Name': encodeURIComponent(fileName),
-      },
-      body: blob,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fileId: uploaded.fileId }),
     },
-    60_000,
+    15_000,
   );
+
+  return uploaded;
+}
+
+/** 单张文件上传上限（服务端限制 20MB） */
+export const FILE_MAX_BYTES = 20_000_000;
+
+/**
+ * 上传单张 JPEG 并放到文件剪贴板。
+ *
+ * `X-File-Name` 会让浏览器先发 CORS 预检。客户端 v4 的
+ * `Access-Control-Allow-Headers` 只放行 Authorization/Content-Type，
+ * 预检失败会抛 TypeError。因此带名上传失败时自动退回不带该头的请求 ——
+ * 老客户端会存成 `<fileId>.jpg`，功能仍然可用。
+ */
+export async function sendFileToClipboard(
+  connection: BridgeConnection,
+  blob: Blob,
+  fileName: string,
+): Promise<UploadedArchive> {
+  if (blob.size > FILE_MAX_BYTES) {
+    throw new Error('单张超过 20MB，本地服务无法接收。');
+  }
+
+  const post = (extraHeaders: Record<string, string>) =>
+    requestJson<UploadedArchive>(
+      `${connection.baseUrl}/api/files`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'image/jpeg', ...extraHeaders },
+        body: blob,
+      },
+      30_000,
+    );
+
+  let uploaded: UploadedArchive;
+  try {
+    uploaded = await post({ 'X-File-Name': encodeURIComponent(fileName) });
+  } catch {
+    // 旧客户端不认这个头（预检被拒），退回匿名上传
+    uploaded = await post({});
+  }
 
   await requestJson<{ ok: boolean }>(
     `${connection.baseUrl}/api/clipboard/file`,
