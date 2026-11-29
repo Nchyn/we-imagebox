@@ -62,6 +62,12 @@ export function autoDetectColumns(header: string[]): ColumnMap {
 }
 
 export interface AssetRecord {
+  /**
+   * 记录的唯一标识，供 React 列表 key 使用。
+   * id/url 可能重复（报表里大量行的名称为空或 "-"），
+   * 直接拿它们拼 key 会让 React 复用错节点。
+   */
+  key: string;
   url: string;
   id: string;
   impressions: number;
@@ -84,7 +90,7 @@ export function buildRecords(rows: string[][], header: string[], options: BuildO
   const { map } = options;
   const idLabel = map.id >= 0 ? header[map.id] : '';
 
-  const records: AssetRecord[] = rows.map((row) => {
+  const records: AssetRecord[] = rows.map((row, rowIndex) => {
     const pick = (index: number) => (index >= 0 && index < row.length ? row[index] : '');
     const impressions = toNumber(pick(map.impressions));
     const clicks = toNumber(pick(map.clicks));
@@ -99,6 +105,8 @@ export function buildRecords(rows: string[][], header: string[], options: BuildO
     const id = isPlaceholder(idFromColumn) ? '' : idFromColumn;
 
     return {
+      // 原始行序号保证唯一：即便 id 与 url 都为空或重复
+      key: rowIndex.toString(36),
       url: isPlaceholder(url) ? '' : url,
       id: id || fallbackId(isPlaceholder(url) ? '' : url),
       impressions,

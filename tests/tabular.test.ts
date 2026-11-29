@@ -158,6 +158,25 @@ describe('聚合与统计', () => {
       expect(isPlaceholder(value)).toBe(false);
     }
   });
+
+  it('每条记录的 key 唯一，可直接用作 React 列表 key', () => {
+    // 大量重复的 id/url 是常态：报表里同一个素材会出现在多天多账户下
+    const header = ['图片名称', '图片URL', '展现量', '点击量', '消费'];
+    const rows = [
+      ['-', '-', '100', '5', '1'],
+      ['-', '-', '100', '5', '1'],
+      ['素材A', 'https://a/1.jpg', '100', '5', '1'],
+      ['素材A', 'https://a/1.jpg', '200', '8', '2'],
+      ['素材B', 'https://a/1.jpg', '300', '9', '3'],
+    ];
+    const map = autoDetectColumns(header);
+
+    for (const aggregate of [false, true]) {
+      const records = buildRecords(rows, header, { map, aggregate });
+      const keys = records.map((record) => record.key);
+      expect(new Set(keys).size).toBe(keys.length);
+    }
+  });
 });
 
 describe('CSV 导出', () => {

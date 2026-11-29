@@ -265,7 +265,9 @@ export default function MaterialCardsPage({ setStatus, registerCommands, onNotif
 
   useEffect(() => {
     setCount(PAGE_SIZE);
-  }, [search, filterMode, sortField, sortDirection, aggregate]);
+    // 切换工作表（table 变化）也要回到第一页，
+    // 否则新表沿用上一张表滚出来的条数，会多渲染一截。
+  }, [search, filterMode, sortField, sortDirection, aggregate, table]);
 
   // 触底加载
   useEffect(() => {
@@ -574,7 +576,7 @@ export default function MaterialCardsPage({ setStatus, registerCommands, onNotif
               <>
                 <div className="tb-grid">
                   {visible.map((record) => (
-                    <Card key={`${record.id}-${record.url}`} record={record} onOpen={() => setDetail(record)} />
+                    <Card key={record.key} record={record} onOpen={() => setDetail(record)} />
                   ))}
                 </div>
                 <div ref={sentinelRef} style={{ height: 1 }} />
