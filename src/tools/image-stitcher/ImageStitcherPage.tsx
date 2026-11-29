@@ -19,17 +19,16 @@ import {
 import {
   AddRegular,
   ArrowDownloadRegular,
+  ArrowSyncRegular,
   DeleteRegular,
   FolderOpenRegular,
   ImageStackRegular,
-  ZoomInRegular,
 } from '@fluentui/react-icons';
 
 import type { ToolPageProps } from '../types';
 import { EmptyState, Notice, SettingsCard, SettingsRow } from '../../components/ui';
 import { formatBytes } from '../../core/format';
 import { loadProcessingDefaults } from '../../core/settings';
-import { collectImagesFromDirectory, pickDirectory } from '../../core/image/output';
 import {
   STITCH_DEFAULTS,
   layoutSheet,
@@ -37,6 +36,12 @@ import {
   type StitchImage,
   type StitchLayout,
 } from '../../core/stitch/layout';
+import { collectDroppedImages, isImageFile } from './dropEntries';
+import {
+  collectImagesFromHandle,
+  filterImageFiles,
+  pickImageDirectory,
+} from './directoryInput';
 
 interface StitchItem extends StitchImage {
   file: File;
@@ -47,6 +52,9 @@ interface StitchItem extends StitchImage {
 }
 
 type BackgroundKey = 'dark' | 'light' | 'transparent';
+
+/** 拖入落点：上 1/4 追加、下 3/4 整批替换 */
+type DropZone = 'append' | 'replace';
 
 const BACKGROUNDS: Record<BackgroundKey, { bg: string; cell: string; label: string; border: string }> = {
   dark: {
@@ -61,6 +69,8 @@ const BACKGROUNDS: Record<BackgroundKey, { bg: string; cell: string; label: stri
 
 export default function ImageStitcherPage({ setStatus, registerCommands, onNotify }: ToolPageProps) {
   const defaults = useMemo(() => loadProcessingDefaults(), []);
+  /** ?autoDownload=0 时禁用全部导出入口，供自动化/测试使用 */
+  const exportEnabled = useMemo(() => isAutoDownloadEnabled(), []);
 
   const [items, setItems] = useState<StitchItem[]>([]);
   const [mode, setMode] = useState<GroupMode>('by-height');
@@ -80,147 +90,149 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
-  const [dragActive, setDragActive] = useState(false);
-  const dragIndex = useRef<number | null>(null);
-  const [dragOver, setDragOver] = useState<number | null>(null);
+
+  const [dragging, setDragging] = useState(false);
+  const [dropZone, setDropZone] = useState<DropZone>('replace');
+  const dropZoneRef = useRef<DropZone>('replace');
+
+  /** 批次代号：替换整批时递增，丢弃仍在解码中的上一批结果 */
+  const generationRef = useRef(0);
+  const itemsRef = useRef<StitchItem[]>([]);
+  itemsRef.current = items;
 
   const palette = BACKGROUNDS[background];
 
-  /* ── 添加 / 移除 ──────────────────────────────────────────── */
+  /* ── 导入 ─────────────────────────────────────────────────── */
 
-  const addFiles = useCallback(
-    async (fileList: File[]) => {
-      const images = fileList.filter(
-        (file) => file.type.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(file.name),
-      );
+  /**
+   * 统一入口。replaceBatch 为 true 时先清空当前队列（拖入下 3/4 区），
+   * 否则接到队尾（拖入上 1/4 区、按钮、文件夹选择）。
+   */
+  const applyBatch = useCallback(
+    async (files: File[], replaceBatch: boolean) => {
+      const images = files.filter(isImageFile);
       if (images.length === 0) {
         onNotify('没有可用的图片（支持 JPG / PNG / WebP）', 'warning');
         return;
       }
 
-      const loaded: StitchItem[] = [];
-      for (const file of images) {
-        const id = `${file.name}-${file.size}-${Math.random().toString(36).slice(2, 8)}`;
-        const url = URL.createObjectURL(file);
-        const image = await loadImage(url);
-        if (image) {
-          loaded.push({
-            id,
-            name: file.name,
-            width: image.naturalWidth,
-            height: image.naturalHeight,
-            file,
-            url,
-            image,
-          });
-        } else {
-          loaded.push({
-            id,
-            name: file.name,
-            width: 1,
-            height: 1,
-            file,
-            url: '',
-            error: '无法解码',
-          });
-          URL.revokeObjectURL(url);
-        }
+      const generation = generationRef.current + 1;
+      generationRef.current = generation;
+
+      const loaded = await decodeImages(images);
+      // 解码期间又来了新的一批，本批作废
+      if (generation !== generationRef.current) {
+        loaded.forEach((item) => item.url && URL.revokeObjectURL(item.url));
+        return;
+      }
+      const first = loaded.find((item) => !item.error);
+
+      if (replaceBatch) {
+        itemsRef.current.forEach((item) => item.url && URL.revokeObjectURL(item.url));
+        setItems(loaded);
+        setLayout(null);
+        setPreviewUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return null;
+        });
+        if (first) setFileName(`${baseName(first.name)}_preview.jpg`);
+        onNotify(`已替换为 ${loaded.length} 张图片`, 'success');
+        return;
       }
 
       setItems((prev) => [...prev, ...loaded]);
-      if (!fileName && loaded[0]) {
-        setFileName(`${baseName(loaded[0].name)}_preview.jpg`);
-      }
-      onNotify(`已添加 ${loaded.length} 张图片`, 'success');
+      if (first) setFileName((prev) => prev || `${baseName(first.name)}_preview.jpg`);
+      onNotify(`已追加 ${loaded.length} 张图片`, 'success');
     },
-    [fileName, onNotify],
+    [onNotify],
   );
 
-  const removeAt = useCallback((id: string) => {
-    setItems((prev) => {
-      const target = prev.find((item) => item.id === id);
-      if (target?.url) URL.revokeObjectURL(target.url);
-      return prev.filter((item) => item.id !== id);
-    });
-  }, []);
-
   const clearAll = useCallback(() => {
-    setItems((prev) => {
-      prev.forEach((item) => item.url && URL.revokeObjectURL(item.url));
-      return [];
-    });
+    generationRef.current += 1;
+    itemsRef.current.forEach((item) => item.url && URL.revokeObjectURL(item.url));
+    setItems([]);
+    setLayout(null);
     setPreviewUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return null;
     });
-    setLayout(null);
   }, []);
 
   /** 选择文件夹：优先目录选择器，回退到 webkitdirectory 输入框 */
   const onPickFolder = useCallback(async () => {
-    const dir = await pickDirectory();
+    const dir = await pickImageDirectory();
     if (dir) {
-      const files = await collectImagesFromDirectory(dir);
+      const files = await collectImagesFromHandle(dir);
       if (files.length === 0) {
         onNotify('该文件夹内没有图片', 'warning');
         return;
       }
-      await addFiles(files);
+      await applyBatch(files, false);
       return;
     }
     folderInputRef.current?.click();
-  }, [addFiles, onNotify]);
+  }, [applyBatch, onNotify]);
 
-  /* ── 整页拖入 ─────────────────────────────────────────────── */
+  /* ── 整页拖入：上 1/4 追加 / 下 3/4 替换 ──────────────────── */
 
   useEffect(() => {
     let depth = 0;
-    const hasFiles = (event: DragEvent) => Boolean(event.dataTransfer?.types?.includes("Files"));
+    const hasFiles = (event: DragEvent) => Boolean(event.dataTransfer?.types?.includes('Files'));
+
     const onEnter = (event: DragEvent) => {
       if (!hasFiles(event)) return;
       depth += 1;
-      setDragActive(true);
+      setDragging(true);
     };
+
     const onLeave = () => {
       depth = Math.max(0, depth - 1);
-      if (depth === 0) setDragActive(false);
+      if (depth === 0) setDragging(false);
     };
+
     const onOver = (event: DragEvent) => {
-      if (hasFiles(event)) event.preventDefault();
+      if (!hasFiles(event)) return;
+      // 阻止默认行为，否则浏览器会用图片替换整页
+      event.preventDefault();
+      // 队列为空时整屏等价于追加，不需要分区
+      if (itemsRef.current.length === 0) return;
+      const zone: DropZone = event.clientY < window.innerHeight / 4 ? 'append' : 'replace';
+      if (dropZoneRef.current !== zone) {
+        dropZoneRef.current = zone;
+        setDropZone(zone);
+      }
     };
+
     const onDrop = (event: DragEvent) => {
       depth = 0;
-      setDragActive(false);
-      if (!event.dataTransfer?.files.length) return;
+      setDragging(false);
+      const dataTransfer = event.dataTransfer;
+      if (!dataTransfer) return;
       event.preventDefault();
-      void addFiles(Array.from(event.dataTransfer.files));
+
+      const zone: DropZone = itemsRef.current.length === 0 ? 'append' : dropZoneRef.current;
+      void collectDroppedImages(dataTransfer)
+        .then((list) => {
+          if (list.length === 0) {
+            onNotify('没有可用的图片（支持 JPG / PNG / WebP）', 'warning');
+            return;
+          }
+          void applyBatch(list.map((entry) => entry.file), zone === 'replace');
+        })
+        .catch(() => onNotify('读取拖入的内容失败', 'error'));
     };
-    window.addEventListener("dragenter", onEnter);
-    window.addEventListener("dragleave", onLeave);
-    window.addEventListener("dragover", onOver);
-    window.addEventListener("drop", onDrop);
+
+    window.addEventListener('dragenter', onEnter);
+    window.addEventListener('dragleave', onLeave);
+    window.addEventListener('dragover', onOver);
+    window.addEventListener('drop', onDrop);
     return () => {
-      window.removeEventListener("dragenter", onEnter);
-      window.removeEventListener("dragleave", onLeave);
-      window.removeEventListener("dragover", onOver);
-      window.removeEventListener("drop", onDrop);
+      window.removeEventListener('dragenter', onEnter);
+      window.removeEventListener('dragleave', onLeave);
+      window.removeEventListener('dragover', onOver);
+      window.removeEventListener('drop', onDrop);
     };
-  }, [addFiles]);
-
-  /* ── 拖拽排序 ─────────────────────────────────────────────── */
-
-  const onStripDrop = useCallback((targetIndex: number) => {
-    const from = dragIndex.current;
-    dragIndex.current = null;
-    setDragOver(null);
-    if (from === null || from === targetIndex) return;
-    setItems((prev) => {
-      const next = [...prev];
-      const [moved] = next.splice(from, 1);
-      next.splice(targetIndex, 0, moved);
-      return next;
-    });
-  }, []);
+  }, [applyBatch, onNotify]);
 
   /* ── 排版与预览 ───────────────────────────────────────────── */
 
@@ -277,7 +289,7 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
         // 全分辨率渲染：预览即最终产物，右键保存/查看得到的就是导出尺寸
         const canvas = renderSheet(layout, validItems, { showLabels, palette });
         const blob = await new Promise<Blob | null>((resolve) =>
-          canvas.toBlob(resolve, "image/jpeg", 0.92),
+          canvas.toBlob(resolve, 'image/jpeg', 0.92),
         );
         // 立即释放画布像素，避免大图占显存
         canvas.width = 0;
@@ -292,7 +304,7 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
         }
       } catch (error) {
         if (!cancelled) {
-          onNotify(error instanceof Error ? error.message : "预览生成失败", "error");
+          onNotify(error instanceof Error ? error.message : '预览生成失败', 'error');
         }
       } finally {
         if (!cancelled) setRendering(false);
@@ -308,7 +320,10 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
 
   /* ── 导出 ─────────────────────────────────────────────────── */
 
+  const canExport = Boolean(layout) && validItems.length > 0 && exportEnabled;
+
   const exportImage = useCallback(async () => {
+    if (!exportEnabled) return;
     if (!layout || validItems.length === 0) {
       onNotify('请先添加图片', 'warning');
       return;
@@ -318,7 +333,7 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
       // 与预览完全相同的渲染路径，保证导出与所见一致
       const canvas = renderSheet(layout, validItems, { showLabels, palette });
       const blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, "image/jpeg", quality),
+        canvas.toBlob(resolve, 'image/jpeg', quality),
       );
       // 释放画布像素
       canvas.width = 0;
@@ -336,7 +351,7 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
     } finally {
       setBusy(false);
     }
-  }, [layout, validItems, palette, showLabels, quality, fileName, onNotify]);
+  }, [layout, validItems, palette, showLabels, quality, fileName, onNotify, exportEnabled]);
 
   /* ── 命令栏与状态 ─────────────────────────────────────────── */
 
@@ -350,10 +365,16 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
         onClick: () => fileInputRef.current?.click(),
       },
       {
+        id: 'folder',
+        label: '选择文件夹',
+        icon: FolderOpenRegular,
+        onClick: () => void onPickFolder(),
+      },
+      {
         id: 'export',
         label: '导出 JPG',
         icon: ArrowDownloadRegular,
-        disabled: !layout || validItems.length === 0 || busy,
+        disabled: !canExport || busy,
         onClick: () => void exportImage(),
       },
       {
@@ -365,7 +386,7 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
         onClick: clearAll,
       },
     ]);
-  }, [registerCommands, layout, validItems.length, busy, items.length, exportImage, clearAll]);
+  }, [registerCommands, canExport, busy, items.length, exportImage, clearAll, onPickFolder]);
 
   /* ── 渲染 ─────────────────────────────────────────────────── */
 
@@ -373,10 +394,7 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
     <aside className="tb-page__aside">
       <SettingsCard title="排版">
         <Field label="分组方式">
-          <Select
-            value={mode}
-            onChange={(_, data) => setMode(data.value as GroupMode)}
-          >
+          <Select value={mode} onChange={(_, data) => setMode(data.value as GroupMode)}>
             <option value="by-height">按图片高度分组（默认）</option>
             <option value="single-row">全部一行</option>
             <option value="grid">固定列数网格</option>
@@ -455,7 +473,7 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
         <Button
           appearance="primary"
           icon={<ArrowDownloadRegular />}
-          disabled={!layout || busy}
+          disabled={!canExport || busy}
           onClick={() => void exportImage()}
           style={{ width: '100%' }}
         >
@@ -474,7 +492,7 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
         multiple
         hidden
         onChange={(event) => {
-          if (event.target.files) void addFiles(Array.from(event.target.files));
+          if (event.target.files) void applyBatch(Array.from(event.target.files), false);
           event.target.value = '';
         }}
       />
@@ -485,7 +503,9 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
         hidden
         webkitdirectory=""
         onChange={(event) => {
-          if (event.target.files) void addFiles(Array.from(event.target.files));
+          if (event.target.files) {
+            void applyBatch(filterImageFiles(Array.from(event.target.files)), false);
+          }
           event.target.value = '';
         }}
       />
@@ -501,7 +521,11 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
                   text="按图片高度自动分组换行，拼成一张长图。整页任意位置都可拖入图片或整个文件夹。默认间距 15px、外边距 15px、显示文件名标签，超出上限自动按 75% / 50% 缩放。"
                   actions={
                     <>
-                      <Button appearance="primary" icon={<AddRegular />} onClick={() => fileInputRef.current?.click()}>
+                      <Button
+                        appearance="primary"
+                        icon={<AddRegular />}
+                        onClick={() => fileInputRef.current?.click()}
+                      >
                         选择图片
                       </Button>
                       <Button icon={<FolderOpenRegular />} onClick={() => void onPickFolder()}>
@@ -517,128 +541,115 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
         </div>
       ) : (
         <div className="tb-page">
-          <div className="tb-page__main">
-            {dragActive && (
-              <Notice tone="info">松开即可加入拼接队列（支持整个文件夹）。</Notice>
-            )}
-
+          <div className="tb-page__main tb-stitch-main">
             {items.some((item) => item.error) && (
               <Notice tone="warning">
                 {items.filter((item) => item.error).length} 张图片无法解码，已跳过。请检查文件是否损坏。
               </Notice>
             )}
 
-            {layout && (
-              <div className="tb-surface">
-                <div className="tb-surface__header">
-                  <h2 className="tb-surface__title">
-                    预览
-                    <span className="tb-muted" style={{ fontWeight: 'normal' }}>
-                      {layout.width} × {layout.height}
-                      {layout.scale < 1 ? ` · 缩放 ${Math.round(layout.scale * 100)}%` : ''}
-                    </span>
-                  </h2>
-                  <div className="tb-row">
-                    {rendering && <Spinner size="extra-tiny" />}
-                    <Button
-                      size="small"
-                      appearance="subtle"
-                      icon={<ZoomInRegular />}
-                      disabled={!previewUrl}
-                      onClick={() => setViewerOpen(true)}
-                    >
-                      放大
-                    </Button>
-                  </div>
-                </div>
-                <div className="tb-surface__body">
-                  {layout.overflow && (
-                    <div style={{ marginBottom: 10 }}>
-                      <Notice tone="danger">
-                        即使按 50% 缩放仍超出 {maxEdge}px 上限。请降低最大边长、减少图片数量，或改用固定列数网格。
-                      </Notice>
-                    </div>
-                  )}
-                  <div className="tb-preview" data-checker={background === 'transparent' ? 'true' : undefined}>
-                    {previewUrl ? (
-                      <img src={previewUrl} alt={`拼接预览：${layout.width} × ${layout.height}`} />
-                    ) : (
-                      <span className="tb-muted">{rendering ? '正在生成预览…' : '暂无预览'}</span>
-                    )}
-                  </div>
-
-                  <div className="tb-surface__header" style={{ borderTop: '1px solid var(--colorNeutralStroke2)', borderBottom: 'none', marginTop: 12 }}>
-                    <h2 className="tb-surface__title">
-                      图片顺序
-                      <span className="tb-muted" style={{ fontWeight: 'normal' }}>
-                        {items.length} 张 · 可拖动排序
-                      </span>
-                    </h2>
-                    <span className="tb-muted">排序与分组方式会影响输出，导出前请确认顺序。</span>
-                  </div>
-
-                  <div className="tb-strip" role="list">
-                    {items.map((item, index) => (
-                    <div
-                      key={item.id}
-                      className="tb-strip__item"
-                      role="listitem"
-                      draggable
-                      data-error={item.error ? 'true' : undefined}
-                      data-dragging={dragOver === index ? 'true' : undefined}
-                      onDragStart={() => {
-                        dragIndex.current = index;
-                      }}
-                      onDragOver={(event) => {
-                        event.preventDefault();
-                        setDragOver(index);
-                      }}
-                      onDragLeave={() => setDragOver((prev) => (prev === index ? null : prev))}
-                      onDrop={(event) => {
-                        event.preventDefault();
-                        onStripDrop(index);
-                      }}
-                      onDragEnd={() => {
-                        dragIndex.current = null;
-                        setDragOver(null);
-                      }}
-                    >
-                      <span className="tb-strip__index">{index + 1}</span>
-                      <Button
-                        className="tb-strip__remove"
-                        size="small"
-                        appearance="subtle"
-                        icon={<DeleteRegular />}
-                        aria-label={`移除 ${item.name}`}
-                        onClick={() => removeAt(item.id)}
-                      />
-                      {item.url ? (
-                        <img className="tb-strip__thumb" src={item.url} alt={item.name} loading="lazy" />
-                      ) : (
-                        <div className="tb-strip__thumb" />
-                      )}
-                      <div className="tb-strip__label" title={`${item.name} · ${item.width}×${item.height}`}>
-                        {item.name}
-                      </div>
-                    </div>
-                  ))}
-                  </div>
-                </div>
-              </div>
+            {layout?.overflow && (
+              <Notice tone="danger">
+                即使按 50% 缩放仍超出 {maxEdge}px 上限。请降低最大边长、减少图片数量，或改用固定列数网格。
+              </Notice>
             )}
+
+            <div className="tb-toolbar tb-stitch-toolbar">
+              <span className="tb-muted">
+                {items.length} 张
+                {layout ? ` · ${layout.width} × ${layout.height}` : ''}
+                {layout && layout.scale < 1 ? ` · 缩放 ${Math.round(layout.scale * 100)}%` : ''}
+              </span>
+              {rendering && <Spinner size="extra-tiny" />}
+              <div className="tb-toolbar__spacer" />
+              <Button
+                size="small"
+                icon={<DeleteRegular />}
+                disabled={items.length === 0}
+                onClick={clearAll}
+              >
+                清空
+              </Button>
+              <Button
+                size="small"
+                appearance="primary"
+                icon={<ArrowDownloadRegular />}
+                disabled={!canExport || busy}
+                onClick={() => void exportImage()}
+              >
+                {busy ? '正在导出…' : '导出 JPG'}
+              </Button>
+            </div>
+
+            <div
+              className="tb-stitch-preview"
+              data-checker={background === 'transparent' ? 'true' : undefined}
+              data-clickable={previewUrl ? 'true' : undefined}
+              role={previewUrl ? 'button' : undefined}
+              tabIndex={previewUrl ? 0 : undefined}
+              aria-label={previewUrl ? '打开 1:1 预览' : undefined}
+              onClick={() => {
+                if (previewUrl) setViewerOpen(true);
+              }}
+              onKeyDown={(event) => {
+                if (!previewUrl) return;
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  setViewerOpen(true);
+                }
+              }}
+            >
+              {previewUrl ? (
+                <img src={previewUrl} alt={`拼接预览：${layout?.width ?? 0} × ${layout?.height ?? 0}`} />
+              ) : (
+                <span className="tb-muted">{rendering ? '正在生成预览…' : '暂无预览'}</span>
+              )}
+            </div>
           </div>
-
-
+          {asidePanel}
         </div>
       )}
 
+      {/* 拖入反馈：队列为空时整屏追加；有图时上 1/4 追加、下 3/4 替换 */}
+      {dragging &&
+        (items.length === 0 ? (
+          <div className="tb-drop-overlay" aria-hidden="true">
+            <div className="tb-drop-overlay__box">
+              <span className="tb-drop-overlay__icon">
+                <ImageStackRegular />
+              </span>
+              <div className="tb-drop-overlay__title">松开即可添加到拼接队列</div>
+              <div className="tb-drop-overlay__hint">
+                支持图片文件与整个文件夹，导入后按图片高度自动分组换行
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="tb-drop-split" aria-hidden="true">
+            <div className="tb-drop-split__zone" data-active={dropZone === 'append'}>
+              <span className="tb-drop-split__icon">
+                <AddRegular />
+              </span>
+              <div className="tb-drop-split__title">追加到队列</div>
+              <div className="tb-drop-split__hint">松开后加到现有 {items.length} 张之后</div>
+            </div>
+            <div className="tb-drop-split__zone" data-active={dropZone === 'replace'}>
+              <span className="tb-drop-split__icon">
+                <ArrowSyncRegular />
+              </span>
+              <div className="tb-drop-split__title">替换整批</div>
+              <div className="tb-drop-split__hint">松开后清空队列，换成新的一批图片</div>
+            </div>
+          </div>
+        ))}
+
       <Dialog open={viewerOpen} onOpenChange={(_, data) => !data.open && setViewerOpen(false)}>
-        <DialogSurface style={{ maxWidth: "96vw", width: "96vw" }}>
+        <DialogSurface style={{ maxWidth: '96vw', width: '96vw' }}>
           <DialogBody>
             <DialogTitle>
               拼接预览 · 1:1
               {layout && (
-                <span className="tb-muted" style={{ fontWeight: "normal", marginLeft: 8 }}>
+                <span className="tb-muted" style={{ fontWeight: 'normal', marginLeft: 8 }}>
                   {layout.width} × {layout.height}（原始像素）
                 </span>
               )}
@@ -740,6 +751,39 @@ function drawItem(
   ctx.fillRect(x, y, w, h);
 }
 
+/** 批量解码为可直接绘制的图片元素；解码失败也保留一条 errored 记录用于提示。 */
+async function decodeImages(files: File[]): Promise<StitchItem[]> {
+  const out: StitchItem[] = [];
+  for (const file of files) {
+    const id = `${file.name}-${file.size}-${Math.random().toString(36).slice(2, 8)}`;
+    const url = URL.createObjectURL(file);
+    const image = await loadImage(url);
+    if (image) {
+      out.push({
+        id,
+        name: file.name,
+        width: image.naturalWidth,
+        height: image.naturalHeight,
+        file,
+        url,
+        image,
+      });
+    } else {
+      URL.revokeObjectURL(url);
+      out.push({
+        id,
+        name: file.name,
+        width: 1,
+        height: 1,
+        file,
+        url: '',
+        error: '无法解码',
+      });
+    }
+  }
+  return out;
+}
+
 /** 加载图片并返回可用于 canvas 的 HTMLImageElement。 */
 function loadImage(url: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -753,6 +797,19 @@ function loadImage(url: string): Promise<HTMLImageElement | null> {
 
 function baseName(name: string): string {
   return name.replace(/\.[^.]+$/, '');
+}
+
+/**
+ * 自动化与测试环境可以用 ?autoDownload=0 关闭全部导出入口，
+ * 避免下载弹窗阻塞操作。本工具自带一份，与压缩器互不依赖。
+ */
+function isAutoDownloadEnabled(): boolean {
+  try {
+    const value = new URLSearchParams(window.location.search).get('autoDownload');
+    return value !== '0' && value !== 'false';
+  } catch {
+    return true;
+  }
 }
 
 /**

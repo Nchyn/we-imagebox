@@ -371,72 +371,6 @@
   font-weight: var(--fontWeightSemibold);
 }
 
-/* ── 图片条（拼接） ───────────────────────────────────────── */
-
-.tb-strip {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding: 10px 4px 12px;
-}
-
-.tb-strip__item {
-  position: relative;
-  flex: none;
-  width: 104px;
-  border: 1px solid var(--colorNeutralStroke2);
-  border-radius: 0;
-  background: var(--colorNeutralBackground1);
-  overflow: hidden;
-  cursor: grab;
-}
-
-.tb-strip__item[data-dragging='true'] {
-  opacity: 0.45;
-}
-
-.tb-strip__item[data-error='true'] {
-  border-color: var(--colorPaletteRedBorder2);
-}
-
-.tb-strip__thumb {
-  width: 100%;
-  height: 64px;
-  object-fit: contain;
-  display: block;
-  background: var(--colorNeutralBackground4);
-}
-
-.tb-strip__label {
-  font-size: var(--fontSizeBase100);
-  padding: 3px 6px;
-  color: var(--colorNeutralForeground2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.tb-strip__remove {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-}
-
-.tb-strip__index {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  border-radius: 0;
-  background: color-mix(in srgb, #000 62%, transparent);
-  color: #fff;
-  font-size: 10px;
-  display: grid;
-  place-items: center;
-}
-
 /* ── 预览区 ───────────────────────────────────────────────── */
 
 .tb-preview {
@@ -467,6 +401,66 @@
   object-fit: contain;
   box-shadow: var(--shadow8);
   border-radius: 0;
+}
+
+/* ── 拼接主区：工具栏 + 占满剩余高度的预览 ─────────────────── */
+
+/* 主列改为纵向 flex，预览吃掉工具栏以外的全部高度 */
+.tb-stitch-main {
+  overflow: hidden;
+}
+
+.tb-stitch-toolbar {
+  flex: none;
+  padding: 8px 12px;
+  border: 1px solid var(--colorNeutralStroke2);
+  background: var(--colorNeutralBackground1);
+  box-shadow: var(--shadow2);
+}
+
+.tb-stitch-preview {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  /* 显式 1fr 轨道：否则轨道被图片内容撑开，max-height:100% 解析不到约束 */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  padding: 16px;
+  overflow: hidden;
+  border-radius: 0;
+  background: var(--colorNeutralBackground4);
+}
+
+.tb-stitch-preview[data-checker='true'] {
+  background-color: var(--colorNeutralBackground4);
+  background-image:
+    linear-gradient(45deg, var(--colorNeutralBackground3) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--colorNeutralBackground3) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--colorNeutralBackground3) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--colorNeutralBackground3) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+/* 预览即入口：点击打开 1:1 弹窗 */
+.tb-stitch-preview[data-clickable='true'] {
+  cursor: zoom-in;
+}
+
+.tb-stitch-preview[data-clickable='true']:focus-visible {
+  outline: 2px solid var(--colorStrokeFocus2);
+  outline-offset: -2px;
+}
+
+.tb-stitch-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  /* 长图优先保证整张可见，宽度让位给高度 */
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  box-shadow: var(--shadow8);
 }
 
 /* ── 卡片网格（素材卡片） ─────────────────────────────────── */
@@ -1017,6 +1011,80 @@
 
 @media (prefers-reduced-motion: reduce) {
   .tb-drop-overlay {
+    animation: none;
+  }
+}
+
+/* ── 分区拖入遮罩（拼接） ─────────────────────────────────────
+   上 1/4 追加到现有队列，下 3/4 清空并替换整批。
+   指针所在区高亮，另一区压暗；指针事件穿透，让 drop 落到
+   窗口监听器上，由 clientY 判定命中区。 */
+
+.tb-drop-split {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  grid-template-rows: 1fr 3fr;
+  gap: 10px;
+  padding: 16px;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--colorNeutralBackgroundStatic) 55%, transparent);
+  backdrop-filter: blur(3px) saturate(0.9);
+  animation: tb-fade-in 140ms ease;
+}
+
+.tb-drop-split__zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 2px dashed var(--colorNeutralStroke1);
+  /* 实底而非半透明：深色模式下中性底色本身就很暗，
+     叠在遮罩上等于没提亮，文字会读不出来。区分只靠边框与底色。 */
+  background: var(--colorNeutralBackground1);
+  color: var(--colorNeutralForeground1);
+  text-align: center;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.tb-drop-split__zone[data-active='true'] {
+  border-style: solid;
+  border-color: var(--colorBrandStroke1);
+  background: color-mix(in srgb, var(--colorBrandBackground) 18%, var(--colorNeutralBackground1));
+}
+
+.tb-drop-split__icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  font-size: 24px;
+  color: var(--colorNeutralForeground3);
+  background: color-mix(in srgb, var(--colorNeutralBackground3) 80%, transparent);
+}
+
+.tb-drop-split__zone[data-active='true'] .tb-drop-split__icon {
+  color: var(--colorBrandForeground1);
+  background: color-mix(in srgb, var(--colorBrandBackground) 14%, transparent);
+}
+
+.tb-drop-split__title {
+  font-size: var(--fontSizeBase400);
+  font-weight: var(--fontWeightSemibold);
+  color: inherit;
+}
+
+.tb-drop-split__hint {
+  font-size: var(--fontSizeBase200);
+  color: var(--colorNeutralForeground2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-drop-split {
     animation: none;
   }
 }
