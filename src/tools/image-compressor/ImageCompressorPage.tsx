@@ -227,7 +227,11 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
    * 先丢弃上一批的行、结果与缩略图 URL，再装入新一批，不做追加。
    */
   const addFiles = useCallback(
-    async (incoming: { file: File; relativePath: string }[]) => {
+    async (
+      incoming: { file: File; relativePath: string }[],
+      /** 本批来自哪个文件夹；决定 zip 包名。空则用默认名 */
+      folderName = '',
+    ) => {
       const images = incoming.filter((item) => item.file.type.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(item.file.name));
       if (images.length === 0) {
         onNotify('没有找到可处理的图片（支持 JPG / PNG / WebP）', 'warning');
@@ -237,8 +241,8 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
       // 丢弃上一批：批次号 +1 让旧结果失效，取消进行中的任务，回收 URL
       batchIdRef.current += 1;
       cancelRef.current = true;
-      // 新批次默认不属于任何文件夹，等覆盖确认时再写入
-      batchFolderNameRef.current = '';
+      // 文件夹拖入时由调用方传入名字，散图批次为空
+      batchFolderNameRef.current = folderName;
       autoQueueRef.current = [];
       rowsRef.current.forEach((row) => {
         if (row.previewUrl) URL.revokeObjectURL(row.previewUrl);
@@ -295,9 +299,10 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
         file,
         relativePath: prefix + file.name,
       }));
-      void addFiles(files).then(() => {
-        if (options?.autoZip) autoOutputRef.current = { kind: 'zip' };
-      });
+      // 输出意图必须在 addFiles 之前定好：addFiles 内部会立刻触发自动压缩，
+      // 放到 .then() 里赋值已经太晚，runCompression 读到的会是上一批的意图
+      if (options?.autoZip) autoOutputRef.current = { kind: 'zip' };
+      void addFiles(files);
     },
     [addFiles],
   );
@@ -315,7 +320,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
       // 自动化场景跳过确认框，直接按 ZIP 处理
       if (!isAutoDownloadEnabled()) {
         autoOutputRef.current = { kind: 'zip' };
-        void addFiles(collected);
+        void addFiles(collected, dir.name);
         return;
       }
 
@@ -398,7 +403,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
             // 自动化场景不弹确认框，直接走 ZIP
             if (!isAutoDownloadEnabled()) {
               autoOutputRef.current = { kind: 'zip' };
-              void addFiles(collected);
+              void addFiles(collected, dirEntry.name);
               return;
             }
 
@@ -415,7 +420,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
             // 浏览器不支持目录写入 → 走 ZIP
             onNotify('当前浏览器不支持直接覆盖文件夹，改为打包 ZIP 下载', 'warning');
             autoOutputRef.current = { kind: 'zip' };
-            void addFiles(collected);
+            void addFiles(collected, dirEntry.name);
           })
           .catch(() => onNotify('读取拖入的文件夹失败', 'error'));
         return;
@@ -1462,9 +1467,8 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
                     const pending = pendingFolder;
                     setPendingFolder(null);
                     if (!pending) return;
-                    batchFolderNameRef.current = pending.name;
                     autoOutputRef.current = { kind: 'zip' };
-                    void addFiles(pending.files);
+                    void addFiles(pending.files, pending.name);
                   }}
                 >
                   不压缩，并下载 zip 包
@@ -1477,9 +1481,8 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
                       const pending = pendingFolder;
                       setPendingFolder(null);
                       if (!pending) return;
-                      batchFolderNameRef.current = pending.name;
                       autoOutputRef.current = { kind: 'clipboard' };
-                      void addFiles(pending.files);
+                      void addFiles(pending.files, pending.name);
                     }}
                   >
                     压缩后放入剪贴板
@@ -1492,10 +1495,9 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
                     const pending = pendingFolder;
                     setPendingFolder(null);
                     if (!pending) return;
-                    batchFolderNameRef.current = pending.name;
                     // 覆盖原文件夹的同时，也把整批结果放进系统剪贴板
                     autoOutputRef.current = { kind: 'overwrite', dir: pending.dir, alsoClipboard: true };
-                    void addFiles(pending.files);
+                    void addFiles(pending.files, pending.name);
                   }}
                 >
                   覆盖原文件夹
