@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.local
+.DS_Store
+*.tsbuildinfo
+.vite/
+
+# 本地会话与工具产物
+.zcode/
+scripts/
+design-shots/

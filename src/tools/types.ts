@@ -1,0 +1,73 @@
+import type { ComponentType } from 'react';
+
+export type ToolGroup = 'image' | 'data' | 'text' | 'utility';
+
+export const GROUP_LABELS: Record<ToolGroup, string> = {
+  image: '图像',
+  data: '数据',
+  text: '文本',
+  utility: '实用工具',
+};
+
+export const GROUP_ORDER: ToolGroup[] = ['image', 'data', 'text', 'utility'];
+
+export interface PaletteCommand {
+  id: string;
+  title: string;
+  /** 展示用快捷键，例如 "Ctrl+O" */
+  key?: string;
+}
+
+export interface FileHandler {
+  extension: string;
+  description: string;
+}
+
+export interface ToolCapabilities {
+  /** 接受拖放的 MIME / 扩展名，例如 ['image/*', '.csv'] */
+  acceptsDrop?: string[];
+  /** 预留：命令面板条目 */
+  paletteCommands?: PaletteCommand[];
+  /** 预留：桌面壳的常驻文件关联 */
+  fileHandlers?: FileHandler[];
+}
+
+/**
+ * 一个工具的唯一声明。新增功能只需在 src/tools/<id>/manifest.ts 导出此结构，
+ * 外壳、路由与导航会自动发现，无需改动任何外壳代码。
+ */
+export interface ToolMeta {
+  id: string;
+  title: string;
+  subtitle: string;
+  icon: ComponentType;
+  group: ToolGroup;
+  /** 组内排序，缺省按 title 排序 */
+  order?: number;
+  status?: 'stable' | 'beta';
+  tags?: string[];
+  load: () => Promise<{ default: ComponentType<ToolPageProps> }>;
+  capabilities?: ToolCapabilities;
+}
+
+/** 外壳传给工具页面的上下文。 */
+export interface ToolPageProps {
+  /** 更新状态栏左侧文案 */
+  setStatus: (status: string) => void;
+  /** 让当前工具注册命令栏动作与全局快捷键 */
+  registerCommands: (commands: ToolCommand[]) => void;
+  onNotify: (message: string, intent?: 'success' | 'error' | 'warning' | 'info') => void;
+}
+
+export interface ToolCommand {
+  id: string;
+  label: string;
+  icon?: ComponentType;
+  /** 主按钮样式，每个工具最多一个 */
+  appearance?: 'primary' | 'secondary';
+  shortcut?: string;
+  disabled?: boolean;
+  /** 归入 ⋯ 溢出菜单 */
+  overflow?: boolean;
+  onClick: () => void;
+}

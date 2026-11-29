@@ -1,0 +1,106 @@
+# Nchyn Toolbox
+
+本地优先的图像与数据工具箱。三个工具共用一套 Fluent Design 外壳，所有处理都在浏览器内完成——素材不上传、无遥测。
+
+![三个工具：批量图片压缩 / 图片拼接 / 素材信息卡片](docs/preview.png)
+
+## 功能
+
+| 工具 | 能力 |
+|---|---|
+| **批量图片压缩** | 拖放 / 文件夹 / 剪贴板粘贴导入；按文件名规则（`预览`、`落地页`、`-300KB`）或 14 条分辨率对照表自动定目标体积；Worker 池 + OffscreenCanvas 做质量/缩放二分搜索；ZIP 导出、目录回写、可选文件剪贴板 |
+| **图片拼接** | 按图片高度自动分组换行拼成一张长图；间距 / 外边距 / 标签 / 背景 / 最大边长可调；超出上限自动按 75% / 50% 降级；导出 JPEG |
+| **素材信息卡片** | CSV / TSV 导入，自动识别 UTF-8 / GB18030 编码、分隔符与表头行；六列自动映射；按素材聚合、排序、筛选；卡片网格 + 详情弹窗；导出 CSV |
+
+## 快速开始
+
+```bash
+corepack pnpm install      # 需要 Node 20+
+corepack pnpm dev          # http://localhost:5180
+corepack pnpm build        # 产物在 dist/
+corepack pnpm test         # 40 个单元测试
+```
+
+`base` 设为相对路径，`dist/` 可直接托管在任意静态服务器或子目录。
+
+> 网络说明：仓库内 `.npmrc` 预置了 `127.0.0.1:7897` 代理与官方 registry。若你的代理端口不同，请修改或删除该文件。
+
+## 界面结构
+
+```
+┌───────────────────┬──────────────────────────────────────────┐
+│  工具箱        ‹  │  工具标题                  [动作] [⋯]     │
+│  ─────────────    │  一句话说明                              │
+│  图像             │  ┌──────────────────────┬──────────────┐ │
+│   ▣ 批量图片压缩  │  │  主区                │  设置面板     │ │
+│   ◫ 图片拼接      │  │                      │  300px       │ │
+│  数据             │  └──────────────────────┴──────────────┘ │
+│   ▤ 素材信息卡片  │                                          │
+│  ─────────────    │  状态栏                                   │
+└───────────────────┴──────────────────────────────────────────┘
+   左侧边栏 248 / 52
+```
+
+- 左侧边栏三形态：展开 248px、收起 52px（仅图标 + Tooltip）、视口 <760px 时变左抽屉（288px + 遮罩 + 焦点陷阱）。
+- 主题三态：跟随系统 / 浅色 / 深色，写入 `toolbox.ui.theme`。
+- 快捷键：`Ctrl+B` 折叠边栏、`Alt+1…9` 切换工具、`Esc` 关闭浮层、`Ctrl+V` 粘贴图片或表格。
+
+## 新增一个功能
+
+外壳、路由、导航、设置全部自动适配，**不需要改动任何外壳代码**：
+
+1. 复制 `src/tools/_template/` 为 `src/tools/<your-id>/`。
+2. 编辑 `manifest.ts`：`id` / `title` / `subtitle` / `icon` / `group` / `order`。
+3. 实现 `<YourId>Page.tsx`，接收 `ToolPageProps`（`setStatus`、`registerCommands`、`onNotify`）。
+
+`src/tools/registry.ts` 用 `import.meta.glob(['./*/manifest.ts', '!./_*/manifest.ts'])` 自动发现，工具页通过 `load()` 懒加载成独立 chunk。以 `_` 开头的目录会被忽略，因此 `_template` 不会出现在导航里。
+
+Manifest 还预留了 `capabilities.paletteCommands`（未来命令面板）与 `capabilities.fileHandlers`（未来桌面壳的文件关联）。
+
+## 项目结构
+
+```
+src/
+  app/          AppShell · Rail · ThemeProvider · SettingsDialog · hash 路由
+  components/   EmptyState · DropZone · SettingsCard · Badge · Metrics · ProgressBar
+  core/         与 React 无关的纯逻辑，可单测、可移植
+    image/      文件名规则 · 分辨率表 · 目标解析 · 压缩策略 · Worker 池 · ZIP/目录输出
+    tabular/    编码探测 · 分隔符 · 表头定位 · 列映射 · 聚合 · CSV 导出
+    stitch/     排序 · 排版 · 尺寸上限降级
+    bridge/     本地剪贴板桥客户端（可选）
+  tools/        三个工具 + _template
+  workers/      compress.worker.ts（OffscreenCanvas 编码）
+tests/          image / tabular / stitch 三组单测
+docs/design.md  设计文档：令牌、侧栏规格、各工具线框、扩展契约
+```
+
+## 与旧实现的行为一致性
+
+`core/` 是从旧单页版本抽离的纯逻辑，以下默认值与旧版逐项对齐，并由单测锁定：
+
+- 分辨率对照表 14 条，匹配忽略朝向（`max×min`）。
+- 文件名规则顺序：`预览`(20MB) → `落地页`(2MB) → 体积参数 → 分辨率表 → 回退值。
+- JPEG/WebP 质量二分：10 次迭代、±5% 容差；PNG 缩放二分：4 次、±8%、最小 0.1。
+- 已小于目标跳过；压缩后更大则保留原图。
+- 拼接默认值：间距 15、外边距 15、标签高 20、标签字号 16、上限 8000、缩放阶梯 1 / 0.75 / 0.5。
+- 拼接排序：高度升序 → 文件名自然序；高度变化换行；行宽溢出换行。
+- CSV 导出固定表头、全字段引号、两位小数、UTF-8 BOM。
+
+## 本地剪贴板桥（可选）
+
+压缩器的「复制到文件剪贴板」依赖外部 Rust 客户端。页面会探测 `127.0.0.1:48731–48735` 的 `/api/health`，要求 `service === 'local-jpeg-clipboard'` 且 `version >= 4`。
+
+未检测到服务时该按钮禁用，ZIP 导出与目录写入不受影响。服务契约见 `src/core/bridge/client.ts`。
+
+## 浏览器支持
+
+| 能力 | Chromium / Edge 110+ | Firefox / Safari |
+|---|---|---|
+| 全部三个工具 | ✅ | ✅ |
+| 文件夹选择与回写 | ✅ | ❌（自动降级为 ZIP） |
+| OffscreenCanvas Worker 压缩 | ✅ | ✅（较新版本） |
+| 文件剪贴板桥 | ✅ | 取决于客户端 CORS |
+
+## 隐私
+
+无网络请求、无统计脚本、无账号。图片与表格只存在于当前标签页内存中；刷新即清空。可选桥接只与本机回环地址通信。

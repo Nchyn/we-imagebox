@@ -1,0 +1,1091 @@
+@import './shell.css';
+
+/* ── 空态 / 拖放区 ─────────────────────────────────────────── */
+
+.tb-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 44px 24px;
+  border: 1.5px dashed var(--colorNeutralStroke1);
+  border-radius: 0;
+  background: var(--colorNeutralBackground1);
+  color: var(--colorNeutralForeground2);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.tb-dropzone:hover {
+  border-color: var(--colorBrandStroke1);
+  background: var(--colorNeutralBackground1Hover);
+}
+
+.tb-dropzone[data-active='true'] {
+  border-color: var(--colorBrandBackground);
+  border-style: solid;
+  background: color-mix(in srgb, var(--colorBrandBackground) 14%, var(--colorNeutralBackground1));
+}
+
+.tb-dropzone--compact {
+  flex-direction: row;
+  padding: 12px 16px;
+  gap: 12px;
+  border-style: dashed;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.tb-dropzone__icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 0;
+  font-size: 26px;
+  color: var(--colorBrandForeground1);
+  background: color-mix(in srgb, var(--colorBrandBackground) 14%, var(--colorNeutralBackground1));
+  flex: none;
+}
+
+.tb-dropzone--compact .tb-dropzone__icon {
+  width: 32px;
+  height: 32px;
+  font-size: 18px;
+  border-radius: 0;
+}
+
+.tb-dropzone__title {
+  font-size: var(--fontSizeBase400);
+  font-weight: var(--fontWeightSemibold);
+  color: var(--colorNeutralForeground1);
+}
+
+.tb-dropzone--compact .tb-dropzone__title {
+  font-size: var(--fontSizeBase300);
+}
+
+.tb-dropzone__hint {
+  font-size: var(--fontSizeBase200);
+  color: var(--colorNeutralForeground3);
+  max-width: 520px;
+  line-height: 1.6;
+}
+
+/* ── 空态 ─────────────────────────────────────────────────── */
+
+.tb-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 56px 32px;
+  text-align: center;
+}
+
+.tb-empty__icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 0;
+  font-size: 32px;
+  color: var(--colorBrandForeground1);
+  background: color-mix(in srgb, var(--colorBrandBackground) 14%, var(--colorNeutralBackground1));
+}
+
+.tb-empty__title {
+  margin: 0;
+  font-size: var(--fontSizeHero700);
+  font-weight: var(--fontWeightSemibold);
+  color: var(--colorNeutralForeground1);
+}
+
+.tb-empty__text {
+  margin: 0;
+  max-width: 560px;
+  color: var(--colorNeutralForeground2);
+  font-size: var(--fontSizeBase300);
+  line-height: 1.65;
+  text-wrap: pretty;
+  word-break: break-word;
+}
+
+.tb-empty__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+/* ── 设置卡 ───────────────────────────────────────────────── */
+
+.tb-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tb-settings__card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--colorNeutralBackground1);
+  border: 1px solid var(--colorNeutralStroke2);
+  border-radius: 0;
+  box-shadow: var(--shadow2);
+}
+
+.tb-settings__card-title {
+  font-size: var(--fontSizeBase300);
+  font-weight: var(--fontWeightSemibold);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tb-settings__card-desc {
+  font-size: var(--fontSizeBase100);
+  color: var(--colorNeutralForeground3);
+  line-height: 1.5;
+}
+
+.tb-settings__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 32px;
+}
+
+.tb-settings__label {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.tb-settings__label-main {
+  font-size: var(--fontSizeBase200);
+  color: var(--colorNeutralForeground1);
+}
+
+.tb-settings__label-hint {
+  font-size: var(--fontSizeBase100);
+  color: var(--colorNeutralForeground3);
+  line-height: 1.45;
+}
+
+.tb-settings__control {
+  flex: none;
+}
+
+/* ── 状态徽标 ─────────────────────────────────────────────── */
+
+.tb-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 0;
+  font-size: var(--fontSizeBase100);
+  font-weight: var(--fontWeightSemibold);
+  white-space: nowrap;
+}
+
+.tb-badge[data-tone='success'] {
+  background: var(--colorPaletteGreenBackground2);
+  color: var(--colorPaletteGreenForeground2);
+}
+
+.tb-badge[data-tone='warning'] {
+  background: var(--colorPaletteYellowBackground2);
+  color: var(--colorPaletteYellowForeground2);
+}
+
+.tb-badge[data-tone='danger'] {
+  background: var(--colorPaletteRedBackground2);
+  color: var(--colorPaletteRedForeground2);
+}
+
+.tb-badge[data-tone='info'] {
+  background: color-mix(in srgb, var(--colorBrandBackground) 14%, var(--colorNeutralBackground1));
+  /* 用前景 1：品牌前景在深色底纹上不足 4.5:1 */
+  color: var(--colorNeutralForeground1);
+}
+
+.tb-badge[data-tone='neutral'] {
+  background: var(--colorNeutralBackground4);
+  color: var(--colorNeutralForeground2);
+}
+
+/* ── 指标块 ───────────────────────────────────────────────── */
+
+.tb-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0;
+  padding: 12px 4px;
+  background: var(--colorNeutralBackground1);
+  border: 1px solid var(--colorNeutralStroke2);
+  border-radius: 0;
+  box-shadow: var(--shadow2);
+}
+
+.tb-metric {
+  flex: 1 1 110px;
+  min-width: 96px;
+  padding: 2px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  border-left: 1px solid var(--colorNeutralStroke2);
+}
+
+.tb-metric:first-child {
+  border-left: none;
+}
+
+.tb-metric__value {
+  font-size: var(--fontSizeBase500);
+  font-weight: var(--fontWeightSemibold);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.tb-metric__label {
+  font-size: var(--fontSizeBase100);
+  color: var(--colorNeutralForeground3);
+}
+
+/* ── 队列表格 ─────────────────────────────────────────────── */
+
+.tb-tablewrap {
+  /* 完全交给 .tb-page__main 滚动：
+     只要这里出现任何非 visible 的 overflow，thead 的 sticky 就会以它为参照，
+     而它自身不滚动，表头便跟着内容一起滚走。表格宽度 100% 自适应，无需横向滚动。 */
+  overflow: visible;
+  border-radius: 0;
+}
+
+.tb-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--fontSizeBase200);
+}
+
+.tb-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--colorNeutralBackground2);
+  border-bottom: 1px solid var(--colorNeutralStroke2);
+  padding: 0;
+  text-align: left;
+  font-weight: var(--fontWeightSemibold);
+  color: var(--colorNeutralForeground2);
+  white-space: nowrap;
+}
+
+.tb-th-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tb-th-button:hover {
+  background: var(--colorNeutralBackground2Hover);
+}
+
+.tb-table tbody td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--colorNeutralStroke3);
+  vertical-align: middle;
+}
+
+.tb-table tbody tr[data-state='error'] {
+  background: color-mix(in srgb, var(--colorPaletteRedBackground2) 45%, transparent);
+}
+
+.tb-table tbody tr:hover {
+  background: var(--colorNeutralBackground1Hover);
+}
+
+.tb-table tbody tr[aria-selected='true'] {
+  background: color-mix(in srgb, var(--colorBrandBackground) 24%, var(--colorNeutralBackground1));
+}
+
+.tb-cell-file {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 180px;
+  max-width: 340px;
+}
+
+.tb-thumb {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 0;
+  object-fit: cover;
+  background: var(--colorNeutralBackground4);
+  border: 1px solid var(--colorNeutralStroke2);
+}
+
+.tb-cell-file__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tb-cell-file__meta {
+  font-size: var(--fontSizeBase100);
+  color: var(--colorNeutralForeground3);
+  white-space: nowrap;
+}
+
+.tb-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tb-savings {
+  color: var(--colorPaletteGreenForeground1);
+  font-weight: var(--fontWeightSemibold);
+}
+
+/* ── 图片条（拼接） ───────────────────────────────────────── */
+
+.tb-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 10px 4px 12px;
+}
+
+.tb-strip__item {
+  position: relative;
+  flex: none;
+  width: 104px;
+  border: 1px solid var(--colorNeutralStroke2);
+  border-radius: 0;
+  background: var(--colorNeutralBackground1);
+  overflow: hidden;
+  cursor: grab;
+}
+
+.tb-strip__item[data-dragging='true'] {
+  opacity: 0.45;
+}
+
+.tb-strip__item[data-error='true'] {
+  border-color: var(--colorPaletteRedBorder2);
+}
+
+.tb-strip__thumb {
+  width: 100%;
+  height: 64px;
+  object-fit: contain;
+  display: block;
+  background: var(--colorNeutralBackground4);
+}
+
+.tb-strip__label {
+  font-size: var(--fontSizeBase100);
+  padding: 3px 6px;
+  color: var(--colorNeutralForeground2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tb-strip__remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+
+.tb-strip__index {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 0;
+  background: color-mix(in srgb, #000 62%, transparent);
+  color: #fff;
+  font-size: 10px;
+  display: grid;
+  place-items: center;
+}
+
+/* ── 预览区 ───────────────────────────────────────────────── */
+
+.tb-preview {
+  display: grid;
+  place-items: center;
+  min-height: 260px;
+  max-height: 52vh;
+  padding: 16px;
+  overflow: auto;
+  border-radius: 0;
+  background: var(--colorNeutralBackground4);
+}
+
+.tb-preview[data-checker='true'] {
+  background-color: var(--colorNeutralBackground4);
+  background-image:
+    linear-gradient(45deg, var(--colorNeutralBackground3) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--colorNeutralBackground3) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--colorNeutralBackground3) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--colorNeutralBackground3) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+.tb-preview img {
+  max-width: 100%;
+  max-height: 48vh;
+  object-fit: contain;
+  box-shadow: var(--shadow8);
+  border-radius: 0;
+}
+
+/* ── 卡片网格（素材卡片） ─────────────────────────────────── */
+
+.tb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 12px;
+}
+
+.tb-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--colorNeutralBackground1);
+  border: 1px solid var(--colorNeutralStroke2);
+  border-radius: 0;
+  overflow: hidden;
+  box-shadow: var(--shadow2);
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+  transition: box-shadow 150ms ease, border-color 150ms ease, translate 150ms ease;
+}
+
+.tb-card:hover {
+  box-shadow: var(--shadow8);
+  border-color: var(--colorNeutralStroke1Hover);
+  translate: 0 -1px;
+}
+
+.tb-media {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: var(--colorNeutralBackground4);
+  overflow: hidden;
+  display: flex;
+}
+
+.tb-media img,
+.tb-media video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.tb-media--multi img {
+  flex: 1 1 0;
+  min-width: 0;
+  object-fit: cover;
+  border-right: 1px solid var(--colorNeutralStroke2);
+}
+
+.tb-media--multi img:last-child {
+  border-right: none;
+}
+
+.tb-media__placeholder {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--colorNeutralForeground3);
+  font-size: var(--fontSizeBase100);
+  gap: 4px;
+}
+
+.tb-media__badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 1px 7px;
+  border-radius: 0;
+  font-size: 10px;
+  font-weight: var(--fontWeightSemibold);
+  background: color-mix(in srgb, #000 58%, transparent);
+  color: #fff;
+  backdrop-filter: blur(4px);
+}
+
+.tb-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+}
+
+.tb-card__title {
+  font-size: var(--fontSizeBase200);
+  font-weight: var(--fontWeightSemibold);
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-all;
+}
+
+.tb-card__stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 8px;
+}
+
+.tb-stat__label {
+  font-size: 10px;
+  color: var(--colorNeutralForeground3);
+}
+
+.tb-stat__value {
+  font-size: var(--fontSizeBase300);
+  font-weight: var(--fontWeightSemibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+/* ── 对比预览 ─────────────────────────────────────────────── */
+
+.tb-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  background: var(--colorNeutralStroke2);
+  border-radius: 0;
+  overflow: hidden;
+}
+
+.tb-compare__pane {
+  display: flex;
+  flex-direction: column;
+  background: var(--colorNeutralBackground1);
+}
+
+.tb-compare__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  font-size: var(--fontSizeBase100);
+  color: var(--colorNeutralForeground2);
+  border-bottom: 1px solid var(--colorNeutralStroke2);
+}
+
+.tb-compare__img {
+  /* 让图片完整显示：容器按内容撑高，不裁切、不压扁 */
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+  max-height: 340px;
+  padding: 8px;
+  overflow: hidden;
+  background: var(--colorNeutralBackground1);
+  cursor: zoom-in;
+}
+
+.tb-compare__img img {
+  display: block;
+  max-width: 100%;
+  max-height: 324px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  image-rendering: auto;
+}
+
+/* ── 日志 / 提示条 ────────────────────────────────────────── */
+
+.tb-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 0;
+  font-size: var(--fontSizeBase200);
+  line-height: 1.5;
+  background: var(--colorNeutralBackground3);
+  color: var(--colorNeutralForeground2);
+}
+
+.tb-notice[data-tone='info'] {
+  background: color-mix(in srgb, var(--colorBrandBackground) 14%, var(--colorNeutralBackground1));
+  color: var(--colorNeutralForeground1);
+}
+
+.tb-notice[data-tone='warning'] {
+  background: var(--colorPaletteYellowBackground2);
+  color: var(--colorPaletteYellowForeground2);
+}
+
+.tb-notice[data-tone='danger'] {
+  background: var(--colorPaletteRedBackground2);
+  color: var(--colorPaletteRedForeground2);
+}
+
+/* ── 进度条 ───────────────────────────────────────────────── */
+
+.tb-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tb-progress__head {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fontSizeBase200);
+  color: var(--colorNeutralForeground2);
+}
+
+.tb-progress__bar {
+  height: 6px;
+  border-radius: 0;
+  background: var(--colorNeutralBackground5);
+  overflow: hidden;
+}
+
+.tb-progress__fill {
+  height: 100%;
+  border-radius: 0;
+  background: var(--colorBrandBackground);
+  transition: width 200ms cubic-bezier(0.33, 0, 0.67, 1);
+}
+
+/* ── 其他 ─────────────────────────────────────────────────── */
+
+.tb-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tb-toolbar__spacer {
+  flex: 1 1 auto;
+}
+
+.tb-codeblock {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--fontFamilyMonospace);
+  font-size: var(--fontSizeBase200);
+  line-height: 1.7;
+  padding: 12px 14px;
+  border-radius: 0;
+  background: var(--colorNeutralBackground3);
+  border: 1px solid var(--colorNeutralStroke2);
+  max-height: 260px;
+  overflow: auto;
+  margin: 0;
+}
+
+.tb-list {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.8;
+  font-size: var(--fontSizeBase200);
+  color: var(--colorNeutralForeground2);
+}
+
+.tb-chipbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+/* ── 1:1 像素查看器 ───────────────────────────────────────── */
+
+.tb-pixelviewer {
+  position: relative;
+  overflow: auto;
+  max-height: 72vh;
+  max-width: 100%;
+  background: var(--colorNeutralBackground4);
+  border: 1px solid var(--colorNeutralStroke2);
+  cursor: crosshair;
+  /* 让滚动条在 1:1 查看时也可见 */
+  scrollbar-width: thin;
+}
+
+.tb-pixelviewer img {
+  display: block;
+  max-width: none;
+  max-height: none;
+  /* 关键：不缩放，按原始像素显示 */
+  image-rendering: auto;
+  user-select: none;
+}
+
+.tb-pixelviewer--empty {
+  display: grid;
+  place-items: center;
+  min-height: 260px;
+  cursor: default;
+}
+
+/* ── 工作表切换条 ─────────────────────────────────────────── */
+
+.tb-sheetbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--colorNeutralStroke2);
+}
+
+.tb-sheetbar__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--colorNeutralStroke2);
+  background: var(--colorNeutralBackground1);
+  color: var(--colorNeutralForeground2);
+  font: inherit;
+  font-size: var(--fontSizeBase200);
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.tb-sheetbar__item:hover {
+  background: var(--colorNeutralBackground1Hover);
+  color: var(--colorNeutralForeground1);
+}
+
+.tb-sheetbar__item[aria-selected='true'] {
+  background: color-mix(in srgb, var(--colorBrandBackground) 14%, var(--colorNeutralBackground1));
+  border-color: var(--colorBrandStroke1);
+  color: var(--colorNeutralForeground1);
+  font-weight: var(--fontWeightSemibold);
+}
+
+.tb-sheetbar__count {
+  font-size: var(--fontSizeBase100);
+  color: var(--colorNeutralForeground3);
+  font-variant-numeric: tabular-nums;
+}
+
+.tb-sheetbar__item[aria-selected='true'] .tb-sheetbar__count {
+  color: var(--colorNeutralForeground2);
+}
+
+/* ── 设置卡标题行（标题 + 右侧插槽） ─────────────────────── */
+
+.tb-settings__card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+}
+
+.tb-settings__card-head .tb-settings__card-title {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* ── 分段控件（Fluent TabList 外观） ───────────────────────── */
+
+.tb-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.tb-segmented__item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 6px 4px;
+  border: none;
+  background: transparent;
+  color: var(--colorNeutralForeground3);
+  font: inherit;
+  font-size: var(--fontSizeBase300);
+  font-weight: var(--fontWeightRegular);
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+
+.tb-segmented__item:hover {
+  color: var(--colorNeutralForeground2);
+}
+
+.tb-segmented__item[aria-selected='true'] {
+  color: var(--colorNeutralForeground1);
+  font-weight: var(--fontWeightSemibold);
+}
+
+.tb-segmented__bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  /* 用 CompoundBrandBackground：浅色 #1a76a0、深色 #1694c9，两套主题都清晰可见。
+     BrandBackground2 在深色下是 #091723（近黑），会与卡片底色糊在一起。 */
+  background: var(--colorCompoundBrandBackground);
+}
+
+/* ── 快速手动控制：等宽预设按钮 ───────────────────────────── */
+
+.tb-preset-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.tb-preset-btn {
+  width: 100%;
+  height: 31.6px;
+  min-width: 0;
+  padding: 5px 12px;
+  font-size: var(--fontSizeBase300);
+  font-weight: var(--fontWeightSemibold);
+}
+
+/* ── 分辨率预设表（等宽两列 + 斑马纹） ────────────────────── */
+
+.tb-preset-table {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 280px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.tb-preset-row-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 25px;
+  padding: 3px 8px;
+  font-size: var(--fontSizeBase200);
+  color: var(--colorNeutralForeground1);
+  font-variant-numeric: tabular-nums;
+}
+
+.tb-preset-row-item[data-zebra='true'] {
+  background: color-mix(in srgb, var(--colorNeutralForeground1) 5%, transparent);
+}
+
+.tb-preset-row-item__kb {
+  color: var(--colorNeutralForeground3);
+  text-align: right;
+}
+
+/* ── 卡片折叠按钮 ─────────────────────────────────────────── */
+
+.tb-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--colorNeutralForeground2);
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+
+.tb-collapse-btn:hover {
+  color: var(--colorNeutralForeground1);
+}
+
+.tb-collapse-btn__icon {
+  font-size: 14px;
+  transition: transform 200ms cubic-bezier(0.33, 0, 0.67, 1);
+  /* 默认指向下（已展开），折叠时指向上 */
+  transform: rotate(180deg);
+}
+
+.tb-collapse-btn__icon[data-open='true'] {
+  transform: rotate(0deg);
+}
+
+/* ── 拖入反馈遮罩 ─────────────────────────────────────────────
+   拖入文件时覆盖整个内容区，中央给出明确的投放目标与提示。
+   指针事件穿透，避免遮罩本身干扰 drop 事件命中。 */
+
+.tb-drop-overlay {
+  position: fixed;
+  inset: 0;
+  /* 必须高于左侧边栏(60/61)与命令栏，才能压住整个窗口 */
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 32px;
+  /* 指针穿透，让 drop 事件继续落到下面的监听器 */
+  pointer-events: none;
+  background: color-mix(in srgb, var(--colorNeutralBackgroundStatic) 58%, transparent);
+  backdrop-filter: blur(3px) saturate(0.9);
+  animation: tb-fade-in 140ms ease;
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .tb-drop-overlay {
+    background: color-mix(in srgb, var(--colorNeutralBackgroundStatic) 55%, transparent);
+  }
+}
+
+.tb-drop-overlay__box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(520px, 100%);
+  padding: 48px 40px;
+  /* 用品牌浅底，与空态 DropZone 的激活态保持一致 */
+  background: color-mix(in srgb, var(--colorBrandBackground) 14%, var(--colorNeutralBackground1));
+  border: 2px dashed var(--colorBrandStroke1);
+  text-align: center;
+}
+
+.tb-drop-overlay__icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  font-size: 30px;
+  color: var(--colorBrandForeground1);
+  background: color-mix(in srgb, var(--colorBrandBackground) 12%, transparent);
+}
+
+.tb-drop-overlay__title {
+  font-size: var(--fontSizeBase500);
+  font-weight: var(--fontWeightSemibold);
+  color: var(--colorNeutralForeground1);
+}
+
+.tb-drop-overlay__hint {
+  font-size: var(--fontSizeBase200);
+  color: var(--colorNeutralForeground2);
+  line-height: 1.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-drop-overlay {
+    animation: none;
+  }
+}
+
+/* ── 队列工具条（无标题行） ─────────────────────────────── */
+
+.tb-queue-toolbar {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--colorNeutralStroke2);
+}
+
+/* ── 100% 像素放大镜 ─────────────────────────────────────── */
+
+.tb-loupe {
+  position: fixed;
+  /* Fluent 给 Dialog 的 Provider 设了 z-index: 1000000，
+     放大镜通过 portal 挂在 body 上，必须高于它才能浮在对话框之上。 */
+  z-index: 1000001;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--colorNeutralBackground1);
+  border: 2px solid var(--colorBrandStroke1);
+  box-shadow: var(--shadow64);
+  padding: 4px;
+}
+
+/* 双联：原始 | 输出 并排，各占一个 LOUPE 方块 */
+.tb-loupe__pair {
+  display: flex;
+  gap: 4px;
+}
+
+.tb-loupe__half {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.tb-loupe__canvas {
+  background-repeat: no-repeat;
+  background-color: var(--colorNeutralBackground3);
+  /* 关键：按原图像素显示、不做平滑，压缩伪影才看得清 */
+  image-rendering: pixelated;
+}
+
+.tb-loupe__label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: var(--fontWeightSemibold);
+  line-height: 1.5;
+  /* 放大镜通过 portal 挂到 body，脱离了 FluentProvider 作用域，
+     --color* 变量在那里取不到值（会解析成透明）。
+     这里用固定色，保证任意图片上都可读。 */
+  color: #ffffff;
+  background: #0f6cbd;
+  white-space: nowrap;
+}
+
+.tb-loupe__coords {
+  align-self: flex-start;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--colorNeutralForeground2);
+  background: var(--colorNeutralBackground3);
+  white-space: nowrap;
+}

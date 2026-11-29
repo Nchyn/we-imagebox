@@ -1,0 +1,422 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Button,
+  Menu,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  Tooltip,
+  Toaster,
+  Toast,
+  ToastTitle,
+  useId,
+  useToastController,
+} from '@fluentui/react-components';
+import {
+  DesktopRegular,
+  MoreHorizontalRegular,
+  NavigationRegular,
+  SettingsRegular,
+  WeatherMoonRegular,
+  WeatherSunnyRegular,
+} from '@fluentui/react-icons';
+import { Rail } from './Rail';
+import { SettingsDialog } from './SettingsDialog';
+import { useToolRoute } from './useToolRoute';
+import { findTool } from '../tools/registry';
+import { useThemePreference } from './ThemeProvider';
+import type { ThemePreference } from '../core/settings';
+import { readSetting, writeSetting } from '../core/storage';
+import type { ToolCommand, ToolPageProps } from '../tools/types';
+import { BridgeContext } from './BridgeProvider';
+import { useBridgeProbe } from './useBridgeProbe';
+
+import '../styles/shell.css';
+
+const NARROW_QUERY = '(max-width: 760px)';
+
+export function AppShell() {
+  const [toolId, navigate] = useToolRoute();
+  const tool = findTool(toolId);
+  const [status, setStatus] = useState('就绪');
+  const [commands, setCommands] = useState<ToolCommand[]>([]);
+  const [railCollapsed, setRailCollapsed] = useState(() =>
+    readSetting<boolean>('ui.railCollapsed', false),
+  );
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [isNarrow, setIsNarrow] = useState(
+    () => window.matchMedia(NARROW_QUERY).matches,
+  );
+
+  const { preference, resolved, setPreference } = useThemePreference();
+  const bridge = useBridgeProbe();
+
+  const toasterId = useId('toaster');
+  const { dispatchToast } = useToastController(toasterId);
+  const drawerRef = useRef<HTMLDivElement | null>(null);
+
+  // 窄屏监听
+  useEffect(() => {
+    const query = window.matchMedia(NARROW_QUERY);
+    const onChange = (event: MediaQueryListEvent) => setIsNarrow(event.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
+
+  // 折叠状态写入 :root，供 CSS 变量使用
+  useEffect(() => {
+    document.documentElement.dataset.rail = railCollapsed ? 'collapsed' : 'expanded';
+  }, [railCollapsed]);
+
+  const toggleRail = useCallback(() => {
+    setRailCollapsed((prev) => {
+      const next = !prev;
+      writeSetting('ui.railCollapsed', next);
+      return next;
+    });
+  }, []);
+
+  // 记录最近使用的工具
+  useEffect(() => {
+    if (tool) writeSetting('ui.lastTool', tool.id);
+  }, [tool]);
+
+  // 切换工具时重置命令与状态
+  useEffect(() => {
+    setCommands([]);
+    setStatus('就绪');
+  }, [toolId]);
+
+  const registerCommands = useCallback((next: ToolCommand[]) => {
+    setCommands(next);
+  }, []);
+
+  const onNotify = useCallback(
+    (message: string, intent: 'success' | 'error' | 'warning' | 'info' = 'info') => {
+      dispatchToast(
+        <Toast>
+          <ToastTitle>{message}</ToastTitle>
+        </Toast>,
+        { intent, timeout: intent === 'error' ? -1 : 4000 },
+      );
+    },
+    [dispatchToast],
+  );
+
+  const handleNavigate = useCallback(
+    (id: string) => {
+      navigate(id);
+      setDrawerOpen(false);
+    },
+    [navigate],
+  );
+
+  // 全局快捷键
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const isTyping =
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.isContentEditable === true;
+
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'b') {
+        event.preventDefault();
+        toggleRail();
+        return;
+      }
+
+      if (event.altKey && /^[1-9]$/.test(event.key)) {
+        event.preventDefault();
+        const index = Number(event.key) - 1;
+        const navItems = document.querySelectorAll<HTMLButtonElement>('[data-tool-nav]');
+        navItems[index]?.click();
+        return;
+      }
+
+      if (isTyping) return;
+
+      if (event.key === 'Escape' && drawerOpen) {
+        setDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [toggleRail, drawerOpen]);
+
+  // 抽屉焦点陷阱
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const node = drawerRef.current;
+    if (!node) return;
+    const focusables = node.querySelectorAll<HTMLElement>(
+      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+    );
+    focusables[0]?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab' || focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    node.addEventListener('keydown', onKeyDown);
+    return () => node.removeEventListener('keydown', onKeyDown);
+  }, [drawerOpen]);
+
+  const primary = commands.filter((command) => command.appearance === 'primary' && !command.overflow);
+  const secondary = commands.filter((command) => command.appearance !== 'primary' && !command.overflow);
+  const overflow = commands.filter((command) => command.overflow);
+
+  const { content: ToolContent, loading: toolLoading } = useToolContent(tool?.load);
+
+  return (
+    <BridgeContext.Provider value={bridge}>
+      <div className="tb-shell">
+        {isNarrow && drawerOpen && (
+          <button
+            type="button"
+            className="tb-scrim"
+            aria-label="关闭导航"
+            onClick={() => setDrawerOpen(false)}
+          />
+        )}
+
+        <div ref={drawerRef}>
+          <Rail
+            activeId={toolId}
+            collapsed={!isNarrow && railCollapsed}
+            drawer={isNarrow && drawerOpen}
+            onNavigate={handleNavigate}
+            onToggleCollapse={toggleRail}
+            onCloseDrawer={() => setDrawerOpen(false)}
+            isNarrow={isNarrow}
+          />
+        </div>
+
+        <div className="tb-main">
+          <header className="tb-commandbar">
+            {isNarrow && (
+              <Button
+                appearance="subtle"
+                icon={<NavigationRegular />}
+                aria-label="打开导航"
+                onClick={() => setDrawerOpen(true)}
+              />
+            )}
+            <div className="tb-commandbar__heading">
+              <h1 className="tb-commandbar__title">
+                {tool?.title ?? '工具箱'}
+                {tool?.status === 'beta' && <BetaBadge />}
+              </h1>
+              <p className="tb-commandbar__subtitle">{tool?.subtitle ?? '请选择左侧的功能'}</p>
+            </div>
+            <div className="tb-commandbar__actions">
+              {secondary.map((command) => (
+                <CommandButton key={command.id} command={command} />
+              ))}
+              {primary.map((command) => (
+                <CommandButton key={command.id} command={command} />
+              ))}
+              {overflow.length > 0 && (
+                <Menu>
+                  <MenuTrigger disableButtonEnhancement>
+                    <Button appearance="subtle" icon={<MoreHorizontalRegular />} aria-label="更多操作" />
+                  </MenuTrigger>
+                  <MenuPopover>
+                    <MenuList>
+                      {overflow.map((command) => (
+                        <MenuItem
+                          key={command.id}
+                          icon={command.icon ? <command.icon /> : undefined}
+                          disabled={command.disabled}
+                          onClick={command.onClick}
+                        >
+                          {command.label}
+                        </MenuItem>
+                      ))}
+                    </MenuList>
+                  </MenuPopover>
+                </Menu>
+              )}
+            </div>
+          </header>
+
+          <main className="tb-content" tabIndex={-1}>
+            <div className="tb-content__inner">
+              {toolLoading || !ToolContent ? (
+                <LoadingPanel />
+              ) : (
+                <ToolContent
+                  setStatus={setStatus}
+                  registerCommands={registerCommands}
+                  onNotify={onNotify}
+                />
+              )}
+            </div>
+          </main>
+
+          <footer className="tb-statusbar">
+            <span className="tb-statusbar__text">{status}</span>
+            <div className="tb-statusbar__right">
+              <Tooltip
+                content={
+                  bridge.state === 'online'
+                    ? `本地服务已连接 · ${bridge.connection?.baseUrl}`
+                    : '本地剪贴板服务未检测到（可选）'
+                }
+                relationship="description"
+              >
+                <span className="tb-statusbar__right" tabIndex={0}>
+                  <span
+                    className="tb-bridge-dot"
+                    data-state={
+                      bridge.state === 'online'
+                        ? 'online'
+                        : bridge.state === 'checking'
+                          ? 'checking'
+                          : 'offline'
+                    }
+                  />
+                  本地服务
+                </span>
+              </Tooltip>
+              <Tooltip
+                content={`主题：${preference === 'system' ? '自动（跟随系统）' : preference === 'dark' ? '深色' : '浅色'} · 点击轮换`}
+                relationship="label"
+              >
+                <Button
+                  appearance="subtle"
+                  size="small"
+                  icon={
+                    preference === 'system' ? (
+                      <DesktopRegular />
+                    ) : resolved === 'dark' ? (
+                      <WeatherMoonRegular />
+                    ) : (
+                      <WeatherSunnyRegular />
+                    )
+                  }
+                  aria-label="切换主题"
+                  onClick={() => setPreference(nextThemePreference(preference))}
+                />
+              </Tooltip>
+              <Tooltip content="设置" relationship="label">
+                <Button
+                  appearance="subtle"
+                  size="small"
+                  icon={<SettingsRegular />}
+                  aria-label="打开设置"
+                  onClick={() => setSettingsOpen(true)}
+                />
+              </Tooltip>
+            </div>
+          </footer>
+        </div>
+
+        <SettingsDialog
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          preference={preference}
+          onPreferenceChange={setPreference}
+          bridge={bridge}
+        />
+        <Toaster toasterId={toasterId} position="bottom-end" />
+      </div>
+    </BridgeContext.Provider>
+  );
+}
+
+function CommandButton({ command }: { command: ToolCommand }) {
+  return (
+    <Tooltip
+      content={command.shortcut ? `${command.label} (${command.shortcut})` : command.label}
+      relationship="label"
+    >
+      <Button
+        appearance={command.appearance === 'primary' ? 'primary' : 'subtle'}
+        icon={command.icon ? <command.icon /> : undefined}
+        disabled={command.disabled}
+        onClick={command.onClick}
+      >
+        {command.label}
+      </Button>
+    </Tooltip>
+  );
+}
+
+function BetaBadge() {
+  return (
+    <span
+      style={{
+        fontSize: 'var(--fontSizeBase100)',
+        fontWeight: 'var(--fontWeightSemibold)',
+        color: 'var(--colorBrandForeground2)',
+        border: '1px solid currentColor',
+        borderRadius: 999,
+        padding: '1px 8px',
+        lineHeight: 1.5,
+      }}
+    >
+      Beta
+    </span>
+  );
+}
+
+function LoadingPanel() {
+  return (
+    <div className="tb-surface">
+      <div className="tb-surface__body">
+        <div className="tb-muted">正在加载工具…</div>
+      </div>
+    </div>
+  );
+}
+
+/** 懒加载工具组件，并在切换时清理。 */
+function useToolContent(
+  loadTool: (() => Promise<{ default: React.ComponentType<ToolPageProps> }>) | undefined,
+) {
+  const [content, setContent] = useState<React.ComponentType<ToolPageProps> | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!loadTool) {
+      setContent(null);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    loadTool()
+      .then((module) => {
+        if (!cancelled) setContent(() => module.default);
+      })
+      .catch(() => {
+        if (!cancelled) setContent(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadTool]);
+
+  return useMemo(() => ({ content, loading }), [content, loading]);
+}
+
+
+/** 主题轮换：自动 → 深色 → 浅色 → 自动 */
+function nextThemePreference(current: ThemePreference): ThemePreference {
+  if (current === 'system') return 'dark';
+  if (current === 'dark') return 'light';
+  return 'system';
+}
