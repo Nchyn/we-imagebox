@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { detectBridge, type BridgeConnection } from '../core/bridge/client';
 import { loadBridgeAddress } from '../core/settings';
 import type { BridgeState } from './BridgeProvider';
@@ -36,5 +36,7 @@ export function useBridgeProbe() {
     };
   }, []);
 
-  return { state, connection, refresh };
+  // 返回稳定引用：调用方常把它放进 effect 依赖里，
+  // 每次渲染给新对象会让依赖永远变化，引发无限重渲染。
+  return useMemo(() => ({ state, connection, refresh }), [state, connection, refresh]);
 }

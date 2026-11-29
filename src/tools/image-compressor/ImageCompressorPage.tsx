@@ -730,7 +730,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
     } finally {
       setBridgeBusy(false);
     }
-  }, [bridge, successRows, onNotify]);
+  }, [bridge.state, bridge.connection, successRows, onNotify]);
 
   /* ── 命令栏 ───────────────────────────────────────────────── */
 

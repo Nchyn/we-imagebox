@@ -96,8 +96,12 @@ export function AppShell() {
     setStatus('就绪');
   }, [toolId]);
 
+  /**
+   * 工具页每次 effect 都会传一份新数组。若内容没变就不 setState，
+   * 否则会形成「setCommands → 外壳重渲染 → 工具页 effect 再跑 → setCommands」的循环。
+   */
   const registerCommands = useCallback((next: ToolCommand[]) => {
-    setCommands(next);
+    setCommands((prev) => (sameCommands(prev, next) ? prev : next));
   }, []);
 
   const onNotify = useCallback(
@@ -426,4 +430,28 @@ function nextThemePreference(current: ThemePreference): ThemePreference {
   if (current === 'system') return 'dark';
   if (current === 'dark') return 'light';
   return 'system';
+}
+
+/**
+ * 两份命令列表是否等价（id / 文案 / 图标 / 禁用态 / 溢出归位）。
+ * 只比较会影响渲染的字段，onClick 每次都是新闭包，不比。
+ */
+function sameCommands(a: ToolCommand[], b: ToolCommand[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const x = a[i];
+    const y = b[i];
+    if (
+      x.id !== y.id ||
+      x.label !== y.label ||
+      x.icon !== y.icon ||
+      x.appearance !== y.appearance ||
+      x.shortcut !== y.shortcut ||
+      Boolean(x.disabled) !== Boolean(y.disabled) ||
+      Boolean(x.overflow) !== Boolean(y.overflow)
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
