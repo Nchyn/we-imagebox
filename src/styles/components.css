@@ -1366,17 +1366,20 @@ a.tb-media__placeholder:hover {
    三个按钮横排会在 480px 弹窗里挤压换行，改为纵向堆叠，
    主操作（覆盖）在最上，危险操作与替代方案依次向下。 */
 
+/* 覆盖确认弹窗：三个按钮强制排成一行。
+   DialogActions 默认会给子项加 flex-basis，这里全部覆盖掉，
+   并用 nowrap 阻止换行；按钮按内容宽度自适应，右侧对齐。 */
 .tb-confirm-actions {
   display: flex;
   flex-direction: row;
+  flex-wrap: nowrap;
   justify-content: flex-end;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   width: 100%;
 }
 
-/* 三个按钮等宽平分，窄屏时才换行 */
 .tb-confirm-actions > * {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   white-space: nowrap;
 }
