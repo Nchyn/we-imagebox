@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import {
   Button,
   Dialog,
@@ -9,8 +9,6 @@ import {
   DialogTitle,
   Field,
   Input,
-  Radio,
-  RadioGroup,
   Select,
   Slider,
   Spinner,
@@ -20,15 +18,23 @@ import {
   AddRegular,
   ArrowDownloadRegular,
   ArrowSyncRegular,
+  ColorBackgroundRegular,
   DeleteRegular,
   FolderOpenRegular,
   ImageStackRegular,
+  WeatherMoonRegular,
+  WeatherSunnyRegular,
 } from '@fluentui/react-icons';
 
 import type { ToolPageProps } from '../types';
 import { EmptyState, Notice, SettingsCard, SettingsRow } from '../../components/ui';
 import { formatBytes } from '../../core/format';
-import { loadProcessingDefaults } from '../../core/settings';
+import {
+  loadProcessingDefaults,
+  loadStitchBackground,
+  saveStitchBackground,
+  type StitchBackground,
+} from '../../core/settings';
 import { useThemePreference } from '../../app/ThemeProvider';
 import {
   STITCH_DEFAULTS,
@@ -54,7 +60,7 @@ interface StitchItem extends StitchImage {
 }
 
 /** auto：跟随应用主题；transparent 不再提供 */
-type BackgroundKey = 'dark' | 'light' | 'auto';
+type BackgroundKey = StitchBackground;
 
 /** 拖入落点：上 1/4 追加、下 3/4 整批替换 */
 type DropZone = 'append' | 'replace';
@@ -67,6 +73,26 @@ type DropZone = 'append' | 'replace';
 const PNG_BYTES_LIMIT = 20 * 1024 * 1024;
 /** 导出 JPG 的固定质量（滑条已移除） */
 const EXPORT_QUALITY = 0.95;
+
+/** 背景按钮的循环顺序 */
+const BACKGROUND_CYCLE: BackgroundKey[] = ['dark', 'light', 'auto'];
+
+const BACKGROUND_LABELS: Record<BackgroundKey, string> = {
+  dark: '深色',
+  light: '浅色',
+  auto: '自动',
+};
+
+const BACKGROUND_ICONS: Record<BackgroundKey, ReactElement> = {
+  dark: <WeatherMoonRegular />,
+  light: <WeatherSunnyRegular />,
+  auto: <ColorBackgroundRegular />,
+};
+
+function nextBackground(current: BackgroundKey): BackgroundKey {
+  const index = BACKGROUND_CYCLE.indexOf(current);
+  return BACKGROUND_CYCLE[(index + 1) % BACKGROUND_CYCLE.length];
+}
 
 const BACKGROUNDS: Record<Exclude<BackgroundKey, 'auto'>, { bg: string; cell: string; label: string; border: string }> = {
   dark: {
@@ -89,7 +115,7 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
   const [gap, setGap] = useState<number>(STITCH_DEFAULTS.gap);
   const [margin, setMargin] = useState<number>(STITCH_DEFAULTS.margin);
   const [showLabels, setShowLabels] = useState(true);
-  const [background, setBackground] = useState<BackgroundKey>('auto');
+  const [background, setBackground] = useState<BackgroundKey>(() => loadStitchBackground());
   /** 最大边长不再暴露给用户，内部固定沿用默认值兜底 */
   const maxEdge = defaults.stitchMaxEdge;
   const [columns, setColumns] = useState(3);
@@ -463,19 +489,19 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
         <SettingsRow label="显示文件名">
           <Switch checked={showLabels} onChange={(_, data) => setShowLabels(data.checked)} />
         </SettingsRow>
-        <Field label="背景">
-          {/* 三个选项强制单行，避免 300px 侧栏下折成两行 */}
-          <RadioGroup
-            value={background}
-            onChange={(_, data) => setBackground(data.value as BackgroundKey)}
-            layout="horizontal"
-            className="tb-radio-single-line"
+        <SettingsRow label="背景">
+          <Button
+            size="small"
+            icon={BACKGROUND_ICONS[background]}
+            onClick={() => {
+              const next = nextBackground(background);
+              setBackground(next);
+              saveStitchBackground(next);
+            }}
           >
-            <Radio value="dark" label="深色" />
-            <Radio value="light" label="浅色" />
-            <Radio value="auto" label="自动" />
-          </RadioGroup>
-        </Field>
+            {BACKGROUND_LABELS[background]}
+          </Button>
+        </SettingsRow>
       </SettingsCard>
 
       <SettingsCard title="导出">
