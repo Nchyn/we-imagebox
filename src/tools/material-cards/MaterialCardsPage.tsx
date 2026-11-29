@@ -18,7 +18,6 @@ import {
   Textarea,
 } from '@fluentui/react-components';
 import {
-  ArrowDownloadRegular,
   ArrowSortDownRegular,
   DocumentTableRegular,
   ImageRegular,
@@ -41,7 +40,6 @@ import {
 } from '../../core/tabular/records';
 import { parseTabular, type Delimiter, type ParsedTable } from '../../core/tabular/parse';
 import { isWorkbookFile, mergeSheets, parseWorkbook, type SheetResult } from '../../core/tabular/xlsx';
-import { downloadCsv } from '../../core/tabular/csvExport';
 
 const PAGE_SIZE = 20;
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
@@ -299,24 +297,13 @@ export default function MaterialCardsPage({ setStatus, registerCommands, onNotif
     }
   }, [aggregate]);
 
-  /* ── 导出 ─────────────────────────────────────────────────── */
-
-  const handleExport = useCallback(() => {
-    if (sorted.length === 0) {
-      onNotify('没有可导出的数据', 'warning');
-      return;
-    }
-    downloadCsv(sorted);
-    onNotify(`已导出 ${sorted.length} 条记录`, 'success');
-  }, [sorted, onNotify]);
-
   /* ── 命令栏 ───────────────────────────────────────────────── */
 
   useEffect(() => {
     registerCommands([
       {
         id: 'import',
-        label: '导入 CSV',
+        label: '导入表格',
         icon: DocumentTableRegular,
         appearance: 'primary',
         onClick: () => fileInputRef.current?.click(),
@@ -328,13 +315,6 @@ export default function MaterialCardsPage({ setStatus, registerCommands, onNotif
         onClick: () => setPasteOpen(true),
       },
       {
-        id: 'export',
-        label: '导出 CSV',
-        icon: ArrowDownloadRegular,
-        disabled: sorted.length === 0,
-        onClick: handleExport,
-      },
-      {
         id: 'reload-demo',
         label: '载入示例',
         icon: SettingsRegular,
@@ -342,10 +322,10 @@ export default function MaterialCardsPage({ setStatus, registerCommands, onNotif
         onClick: () => applyText(SAMPLE, '示例数据', 'utf-8'),
       },
     ]);
-  }, [registerCommands, sorted.length, handleExport, applyText]);
+  }, [registerCommands, applyText]);
 
   useEffect(() => {
-    if (!table) setStatus('就绪 · 导入 CSV / TSV，或粘贴表格数据');
+    if (!table) setStatus('就绪 · 导入表格，或粘贴表格数据');
   }, [table, setStatus]);
 
   /* ── 渲染 ─────────────────────────────────────────────────── */
@@ -383,7 +363,7 @@ export default function MaterialCardsPage({ setStatus, registerCommands, onNotif
                     icon={<DocumentTableRegular />}
                     onClick={() => fileInputRef.current?.click()}
                   >
-                    导入文件
+                    导入表格
                   </Button>
                   <Button icon={<ImageRegular />} onClick={() => setPasteOpen(true)}>
                     粘贴数据
@@ -765,8 +745,15 @@ export default function MaterialCardsPage({ setStatus, registerCommands, onNotif
 /* ── 卡片 ─────────────────────────────────────────────────── */
 
 function Card({ record, onOpen }: { record: AssetRecord; onOpen: () => void }) {
+  // 纯视频素材（单 URL 且是视频）：画框拉高，避免竖版视频两侧大片空白
+  const videoOnly = splitUrls(record.url).length === 1 && mediaType(record.url) === '视频';
   return (
-    <button type="button" className="tb-card" onClick={onOpen}>
+    <button
+      type="button"
+      className="tb-card"
+      data-video={videoOnly ? 'true' : undefined}
+      onClick={onOpen}
+    >
       <div style={{ position: 'relative' }}>
         <MediaPreview record={record} hoverPlay />
         <span className="tb-media__badge">{mediaType(record.url)}</span>

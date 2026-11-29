@@ -634,6 +634,12 @@
   border-right: none;
 }
 
+/* 纯视频卡片：画框拉高接近竖版比例，减少两侧留白。
+   竖版素材常见 9:16，这里取 3:4 折中，横版视频也不会被拉得太扁。 */
+.tb-card[data-video='true'] .tb-media {
+  aspect-ratio: 3 / 4;
+}
+
 .tb-media__placeholder {
   display: grid;
   place-items: center;

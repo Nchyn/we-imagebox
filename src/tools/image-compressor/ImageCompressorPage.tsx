@@ -747,7 +747,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
       },
       {
         id: 'add-folder',
-        label: '文件夹',
+        label: '选择文件夹',
         icon: FolderOpenRegular,
         disabled: running,
         onClick: () => void onPickFolder(),

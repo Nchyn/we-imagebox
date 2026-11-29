@@ -70,6 +70,13 @@ export function AppShell() {
     document.documentElement.dataset.rail = railCollapsed ? 'collapsed' : 'expanded';
   }, [railCollapsed]);
 
+  // 浏览器标题跟随当前工具，例如「图片压缩 · Nchyn Toolbox」
+  useEffect(() => {
+    document.title = tool?.shortTitle
+      ? `${tool.shortTitle} · Nchyn Toolbox`
+      : 'Nchyn Toolbox';
+  }, [tool?.shortTitle]);
+
   const toggleRail = useCallback(() => {
     setRailCollapsed((prev) => {
       const next = !prev;

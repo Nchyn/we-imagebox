@@ -39,6 +39,8 @@ export interface ToolCapabilities {
 export interface ToolMeta {
   id: string;
   title: string;
+  /** 浏览器标题里用的短名，例如「图片压缩」；缺省回落到 title */
+  shortTitle?: string;
   subtitle: string;
   icon: ComponentType;
   group: ToolGroup;

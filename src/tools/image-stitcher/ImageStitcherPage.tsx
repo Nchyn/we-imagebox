@@ -16,7 +16,6 @@ import {
 } from '@fluentui/react-components';
 import {
   AddRegular,
-  ArrowDownloadRegular,
   ArrowSyncRegular,
   ColorBackgroundRegular,
   DeleteRegular,
@@ -28,7 +27,6 @@ import {
 
 import type { ToolPageProps } from '../types';
 import { EmptyState, Notice, SettingsCard, SettingsRow } from '../../components/ui';
-import { formatBytes } from '../../core/format';
 import {
   loadProcessingDefaults,
   loadStitchBackground,
@@ -73,8 +71,6 @@ type DropZone = 'append' | 'replace';
  * 量到的字节数就是最终能进剪贴板的那一份。
  */
 const PNG_BYTES_LIMIT = 20 * 1024 * 1024;
-/** 导出 JPG 的固定质量（滑条已移除） */
-const EXPORT_QUALITY = 0.95;
 
 /** 背景按钮的循环顺序 */
 const BACKGROUND_CYCLE: BackgroundKey[] = ['dark', 'light', 'auto'];
@@ -111,8 +107,6 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
   /** 排版与背景都从本地恢复，刷新后保持上次的设置 */
   const prefs = useMemo(() => loadStitchPreferences(), []);
   const { resolved: themeName } = useThemePreference();
-  /** ?autoDownload=0 时禁用全部导出入口，供自动化/测试使用 */
-  const exportEnabled = useMemo(() => isAutoDownloadEnabled(), []);
 
   const [items, setItems] = useState<StitchItem[]>([]);
   const [mode, setMode] = useState<GroupMode>(prefs.mode);
@@ -128,9 +122,7 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
   /** 预览实际渲染出的尺寸（可能为压进 20MB 而缩小过） */
   const [previewSize, setPreviewSize] = useState<{ width: number; height: number } | null>(null);
   const [rendering, setRendering] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
-  const [fileName, setFileName] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
@@ -199,7 +191,6 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
         loaded.forEach((item) => item.url && URL.revokeObjectURL(item.url));
         return;
       }
-      const first = loaded.find((item) => !item.error);
 
       if (replaceBatch) {
         itemsRef.current.forEach((item) => item.url && URL.revokeObjectURL(item.url));
@@ -210,13 +201,11 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
           if (prev) URL.revokeObjectURL(prev);
           return null;
         });
-        if (first) setFileName(`${baseName(first.name)}_preview.jpg`);
         onNotify(`已替换为 ${loaded.length} 张图片`, 'success');
         return;
       }
 
       setItems((prev) => [...prev, ...loaded]);
-      if (first) setFileName((prev) => prev || `${baseName(first.name)}_preview.jpg`);
       onNotify(`已追加 ${loaded.length} 张图片`, 'success');
     },
     [onNotify],
@@ -405,43 +394,6 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
 
   /* ── 导出 ─────────────────────────────────────────────────── */
 
-  const canExport = Boolean(layout) && validItems.length > 0 && exportEnabled;
-
-  const exportImage = useCallback(async () => {
-    if (!exportEnabled) return;
-    if (!layout || validItems.length === 0) {
-      onNotify('请先添加图片', 'warning');
-      return;
-    }
-    setBusy(true);
-    try {
-      // 用预览实际生效的尺寸导出，保证所见即所得
-      const scale = previewSize
-        ? Math.min(1, previewSize.width / Math.max(1, layout.width))
-        : 1;
-      const target = scale === 1 ? layout : scaleLayout(layout, scale);
-      const canvas = renderSheet(target, validItems, { showLabels, palette });
-      const blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, 'image/jpeg', EXPORT_QUALITY),
-      );
-      // 释放画布像素
-      canvas.width = 0;
-      canvas.height = 0;
-      if (!blob) throw new Error('导出失败');
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = fileName || `${baseName(validItems[0].name)}_preview.jpg`;
-      anchor.click();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-      onNotify(`已导出 ${target.width} × ${target.height}（${formatBytes(blob.size)}）`, 'success');
-    } catch (error) {
-      onNotify(error instanceof Error ? error.message : '导出失败', 'error');
-    } finally {
-      setBusy(false);
-    }
-  }, [layout, validItems, palette, showLabels, fileName, previewSize, onNotify, exportEnabled]);
-
   /* ── 命令栏与状态 ─────────────────────────────────────────── */
 
   useEffect(() => {
@@ -460,13 +412,6 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
         onClick: () => void onPickFolder(),
       },
       {
-        id: 'export',
-        label: '导出 JPG',
-        icon: ArrowDownloadRegular,
-        disabled: !canExport || busy,
-        onClick: () => void exportImage(),
-      },
-      {
         id: 'clear',
         label: '清空',
         icon: DeleteRegular,
@@ -475,7 +420,7 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
         onClick: clearAll,
       },
     ]);
-  }, [registerCommands, canExport, busy, items.length, exportImage, clearAll, onPickFolder]);
+  }, [registerCommands, items.length, clearAll, onPickFolder]);
 
   /* ── 渲染 ─────────────────────────────────────────────────── */
 
@@ -536,20 +481,6 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
         </SettingsRow>
       </SettingsCard>
 
-      <SettingsCard title="导出">
-        <Field label="文件名">
-          <Input value={fileName} onChange={(_, data) => setFileName(data.value)} />
-        </Field>
-        <Button
-          appearance="primary"
-          icon={<ArrowDownloadRegular />}
-          disabled={!canExport || busy}
-          onClick={() => void exportImage()}
-          style={{ width: '100%' }}
-        >
-          {busy ? '正在导出…' : '导出 JPG'}
-        </Button>
-      </SettingsCard>
     </aside>
   );
 
@@ -633,15 +564,6 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
                 onClick={clearAll}
               >
                 清空
-              </Button>
-              <Button
-                size="small"
-                appearance="primary"
-                icon={<ArrowDownloadRegular />}
-                disabled={!canExport || busy}
-                onClick={() => void exportImage()}
-              >
-                {busy ? '正在导出…' : '导出 JPG'}
               </Button>
             </div>
 
@@ -919,22 +841,7 @@ function loadImage(url: string): Promise<HTMLImageElement | null> {
   });
 }
 
-function baseName(name: string): string {
-  return name.replace(/\.[^.]+$/, '');
-}
 
-/**
- * 自动化与测试环境可以用 ?autoDownload=0 关闭全部导出入口，
- * 避免下载弹窗阻塞操作。本工具自带一份，与压缩器互不依赖。
- */
-function isAutoDownloadEnabled(): boolean {
-  try {
-    const value = new URLSearchParams(window.location.search).get('autoDownload');
-    return value !== '0' && value !== 'false';
-  } catch {
-    return true;
-  }
-}
 
 /**
  * 1:1 像素查看器：按原始像素渲染，鼠标在容器内移动时平移图片，
