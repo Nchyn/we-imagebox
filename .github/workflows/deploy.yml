@@ -20,6 +20,12 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # 与本机 corepack 使用的版本保持一致
+  PNPM_VERSION: '12.23.0'
+  # registry / 代理等配置在仓库外的 ~/.npmrc 里，CI 一律直连
+  NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+
 jobs:
   build:
     name: 测试与构建
@@ -27,14 +33,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: pnpm
+          node-version: 24
+
+      # 用 corepack 装 pnpm：不走 pnpm/action-setup 的自安装器
+      - name: 启用 pnpm
+        run: |
+          corepack enable
+          corepack prepare "pnpm@${PNPM_VERSION}" --activate
+          pnpm --version
 
       - name: 安装依赖
         run: pnpm install --frozen-lockfile
@@ -68,7 +76,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
       - name: 部署
         env:

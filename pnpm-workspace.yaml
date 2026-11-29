@@ -1,2 +1,4 @@
-onlyBuiltDependencies:
-  - esbuild
+# pnpm 12 用 allowBuilds 显式批准需要跑安装脚本的依赖
+# （旧键名 onlyBuiltDependencies 在 pnpm 12 已不再生效）
+allowBuilds:
+  esbuild: true

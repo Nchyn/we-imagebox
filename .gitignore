@@ -5,6 +5,9 @@ windows-client/target/
 *.local
 .DS_Store
 *.tsbuildinfo
+
+# 本机包管理器配置（含代理等只对单机有效的设置），否则云端 CI 会连不上网
+.npmrc
 icon-preview.png
 .vite/
 
