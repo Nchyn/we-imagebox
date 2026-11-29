@@ -177,6 +177,53 @@ describe('聚合与统计', () => {
       expect(new Set(keys).size).toBe(keys.length);
     }
   });
+
+  it('聚合以 URL 为准：同名不同 URL 拆成两条', () => {
+    const header = ['图片名称', '图片URL', '展现量', '点击量', '消费'];
+    const rows = [
+      ['同素材', 'https://a/1.jpg', '100', '5', '1'],
+      ['同素材', 'https://a/2.jpg', '200', '8', '2'],
+    ];
+    const map = autoDetectColumns(header);
+    const records = buildRecords(rows, header, { map, aggregate: true });
+    expect(records).toHaveLength(2);
+  });
+
+  it('聚合以 URL 为准：不同名同 URL 合成一条', () => {
+    const header = ['图片名称', '图片URL', '展现量', '点击量', '消费'];
+    const rows = [
+      ['旧名', 'https://a/1.jpg', '100', '5', '1'],
+      ['新名', 'https://a/1.jpg', '200', '8', '2'],
+    ];
+    const map = autoDetectColumns(header);
+    const records = buildRecords(rows, header, { map, aggregate: true });
+    expect(records).toHaveLength(1);
+    expect(records[0].impressions).toBe(300);
+  });
+
+  it('URL 带不同查询参数仍算同一素材', () => {
+    const header = ['图片名称', '图片URL', '展现量', '点击量', '消费'];
+    const rows = [
+      ['A', 'https://a/1.jpg?utm=1', '100', '5', '1'],
+      ['B', 'https://a/1.jpg?utm=2#hash', '200', '8', '2'],
+    ];
+    const map = autoDetectColumns(header);
+    const records = buildRecords(rows, header, { map, aggregate: true });
+    expect(records).toHaveLength(1);
+    expect(records[0].impressions).toBe(300);
+  });
+
+  it('URL 为空时退回素材 ID 合并', () => {
+    const header = ['图片名称', '图片URL', '展现量', '点击量', '消费'];
+    const rows = [
+      ['素材A', '-', '100', '5', '1'],
+      ['素材A', '', '200', '8', '2'],
+    ];
+    const map = autoDetectColumns(header);
+    const records = buildRecords(rows, header, { map, aggregate: true });
+    expect(records).toHaveLength(1);
+    expect(records[0].impressions).toBe(300);
+  });
 });
 
 describe('CSV 导出', () => {

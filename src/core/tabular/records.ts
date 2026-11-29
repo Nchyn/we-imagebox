@@ -142,10 +142,17 @@ export function buildRecords(rows: string[][], header: string[], options: BuildO
   return [...grouped.values()].map((record) => ({ ...record, cost: round2(record.cost) }));
 }
 
+/**
+ * 聚合键：以素材 URL 为准。
+ *
+ * URL 是素材的真实身份 —— 同一张图重新上传到 CDN 会得到新 URL，
+ * 若按名称合并会把它们错并成一条并丢掉后一个 URL。
+ * URL 归一（去掉 ?query / #hash）后仍为空时才退回素材 ID。
+ */
 function recordKey(record: AssetRecord): string {
-  if (record.id) return `id:${record.id}`;
   if (record.url) return `url:${stripQuery(record.url)}`;
-  // 既无 ID 也无 URL：每条都当成独立素材，不要用整行内容当键。
+  if (record.id) return `id:${record.id}`;
+  // 既无 URL 也无 ID：每条都当成独立素材，不要用整行内容当键。
   // 报表里很多行内容完全相同（同一天同账户的同类投放），
   // 用行内容做键会把它们错误地合成一条。
   return `row:${record.raw.join('\u0001')}#${nextAnonymousId()}`;

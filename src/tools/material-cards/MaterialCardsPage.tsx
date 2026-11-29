@@ -637,8 +637,10 @@ export default function MaterialCardsPage({ setStatus, registerCommands, onNotif
             <DialogContent>
               {detail && (
                 <div className="tb-stack">
-                  <div className="tb-preview" style={{ minHeight: 220 }}>
-                    <MediaPreview record={detail} large autoPlay />
+                  {/* 弹窗专用容器：不加 max-height / overflow，
+                      让视频与图片按自身比例完整铺开，不出滚动条 */}
+                  <div className="tb-detail-media">
+                    <MediaPreview record={detail} large autoPlay showControls />
                   </div>
                   <Metrics
                     items={[
@@ -749,19 +751,23 @@ function MediaPreview({
   large,
   hoverPlay,
   autoPlay,
+  showControls,
 }: {
   record: AssetRecord;
   large?: boolean;
   hoverPlay?: boolean;
   autoPlay?: boolean;
+  /** 弹窗内显示原生播放控件 */
+  showControls?: boolean;
 }) {
   const urls = splitUrls(record.url);
   const [failed, setFailed] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  // 卡片固定 16:9 画框；弹窗里改为按素材原比例展开，避免上下留大片空白
-  const mediaStyle = large
-    ? { width: '100%', aspectRatio: 'auto', maxHeight: '62vh' as const }
-    : undefined;
+  /**
+   * 卡片固定 16:9 画框，素材 contain 在框内；
+   * 弹窗里不设比例与高度上限，按素材原始比例完整铺开。
+   */
+  const mediaStyle = large ? { width: '100%' } : undefined;
 
   // 卡片悬停播放：进入播放、离开暂停，音量始终为 0
   useEffect(() => {
@@ -843,6 +849,7 @@ function MediaPreview({
           loop
           playsInline
           preload="metadata"
+          controls={Boolean(showControls)}
           onError={() => setFailed(true)}
         />
       </div>

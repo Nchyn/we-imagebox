@@ -463,6 +463,41 @@
   box-shadow: var(--shadow8);
 }
 
+/* ── 详情弹窗的素材展示 ───────────────────────────────────────
+   与卡片里的固定画框不同：这里让素材按自身比例完整铺开，
+   不设高度上限、不出滚动条，视频带原生播放控件。 */
+
+.tb-detail-media {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  width: 100%;
+  overflow: visible;
+  background: var(--colorNeutralBackground4);
+}
+
+/* 覆盖 .tb-media 的 16:9 画框与裁切 */
+.tb-detail-media .tb-media {
+  aspect-ratio: auto;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  background: transparent;
+}
+
+.tb-detail-media .tb-media img,
+.tb-detail-media .tb-media video {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: none;
+  object-fit: contain;
+}
+
+.tb-detail-media .tb-media__placeholder {
+  min-height: 220px;
+}
+
 /* ── 卡片网格（素材卡片） ─────────────────────────────────── */
 
 .tb-grid {
