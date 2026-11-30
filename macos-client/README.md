@@ -23,19 +23,24 @@ macos-client/
 
 ## 构建
 
-前置：仓库根先生成单文件页面（与 Windows 客户端共用）。
-
 ```bash
-corepack pnpm install
-corepack pnpm build:single          # 产出 dist-single/{index.html,compress.worker.js,favicon.*}
-
 bash macos-client/app/build-app.command
 ```
+
+脚本会**先重建单文件页面**（`corepack pnpm build:single`），再编译 Rust 后台、
+两个 Swift 产物并组装签名 `.app`。页面不可省：`.app` 内嵌的就是 `dist-single/`，
+而该目录不进仓库，漏掉会静默打包旧版网页。
 
 产物：`macos-client/app/JPEG Clipboard.app`（ad-hoc 签名、未公证，arm64）。
 
 需要 Rust 工具链与 Swift 编译器（Xcode Command Line Tools）。
 应用运行时不依赖两者，也不依赖 Python。
+
+若页面已在别处构建好（如 CI 上游 job），设 `SKIP_SINGLE=1` 可跳过重复构建：
+
+```bash
+SKIP_SINGLE=1 bash macos-client/app/build-app.command
+```
 
 单独跑后台测试：
 

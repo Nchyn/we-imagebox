@@ -9,20 +9,29 @@ Rust + Win32 原生窗口（`windows-sys`），不是 WebView。客户端不编�
 ## 构建
 
 ```bash
-# 1. 生成单文件页面（在仓库根）
-corepack pnpm install
-corepack pnpm build:single        # 产出 dist-single/{index.html, compress.worker.js, favicon.*}
+# 一条命令：先重建单文件页面，再编译 EXE
+windows-client\build.bat
+```
 
-# 2. 编译 EXE
+`build.bat` 会先执行 `corepack pnpm build:single` 生成 `dist-single/`，失败则直接中止、
+不产出 EXE。这一步不能省：EXE 内嵌的就是 `dist-single/`，而该目录不进仓库，
+漏掉会静默打包旧版网页。
+
+也可以手动分两步：
+
+```bash
+corepack pnpm build:single        # 仓库根，产出 dist-single/
 cd windows-client
 cargo build --release             # 产物：target/release/jpeg-clipboard-windows.exe
 ```
 
 `build.rs` 会自动从 `../dist-single/` 读取四个资源并复制到 `OUT_DIR`，
-再由 `include_bytes!` 内联进 EXE，无需手工拷贝文件。若 `dist-single/` 不存在，构建会直接报错并提示。
+再由 `include_bytes!` 内联进 EXE，无需手工拷贝文件。若 `dist-single/` 不存在，
+构建会直接报错并提示。
 
 需要 Rust 工具链与 MSVC Build Tools（`rustup` 默认的 `x86_64-pc-windows-msvc` 目标）。
-若 `link.exe` 被 Git 的 `link.exe` 抢走，用 VS 的 `vcvars64.bat` 初始化环境后再编译。
+若 `link.exe` 被 Git 的 `link.exe` 抢走，用 VS 的 `vcvars64.bat` 初始化环境后再编译
+（`build.bat` 已代劳）。
 
 ## 使用
 

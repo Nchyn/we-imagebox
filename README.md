@@ -142,11 +142,15 @@ macOS 端在 Windows 协议上扩展了 `X-File-Name` / `X-Archive-Name`，
 | 改动范围 | 版本处理 |
 |---|---|
 | 只有 Web 端（`src/`）| Web 次位 +1：`6.1.0` → `6.1.1` |
-| Web + Windows 客户端都改 | 两者同步升级：exe 记 `6.2`，Web 记 `6.2.0` |
+| Web + 客户端都改 | 三者同步升级：exe/app 记 `6.2`，Web 记 `6.2.0` |
 
-- exe 用两位（`x.x`），Web 用三位（`x.x.x`）
-- exe 的版本写在 `windows-client/Cargo.toml` 与窗口标题，需与 Web 同源
-- 仅 Web 改动时不必重编 exe
+- exe / app 用两位（`x.x`），Web 用三位（`x.x.x`）
+- 版本号写在四处，需保持一致：
+  `package.json`、`windows-client/Cargo.toml`、`macos-client/service/Cargo.toml`、
+  `macos-client/app/Info.plist`（`CFBundleShortVersionString` 记 `6.1`，
+  `CFBundleVersion` 记 `61`）
+- Windows 窗口标题里也带版本（`Nchyn Toolbox 剪贴板 · 6.1`）
+- 推 `v*` tag 时 Release workflow 会校验 tag 与 `package.json` 一致，不一致直接失败
 
 ### 自动部署（GitHub Actions）
 
@@ -188,14 +192,59 @@ EO_API_TOKEN=... EO_PROJECT_ID=pages-xxx EO_CONFIRM_DEPLOY=1   node scripts/depl
 
 ### 内置压缩器（单文件构建）
 
-exe 内嵌一份完整的工具箱页面，断网可用：
+客户端内嵌一份完整的工具箱页面，断网可用：
 
 ```bash
-corepack pnpm build:single     # 产出 dist-single/index.html + compress.worker.js
+corepack pnpm build:single     # 产出 dist-single/{index.html, compress.worker.js, favicon.*}
 ```
 
-把这两个文件拷到 windows-client 的父目录（即仓库根），再 `cargo build --release` 即可嵌入。
-页面全部内联，只有 `compress.worker.js` 作为独立资源由 exe 的 `/compress.worker.js` 路由提供。
+页面全部内联，只有 `compress.worker.js` 作为独立资源由本地服务的 `/compress.worker.js`
+路由提供。`dist-single/` 不进仓库（在 `.gitignore` 里），所以**它是个静默的陈旧缓存**：
+
+> 改了 `src/` 之后若忘记重跑 `build:single` 就编译客户端，打出来的 exe/app 里装的是
+> 旧页面，而且没有任何报错。
+
+因此两个客户端的构建脚本现在都**先重建** `dist-single/`：
+
+| 脚本 | 行为 |
+| --- | --- |
+| `windows-client/build.bat` | 先 `corepack pnpm build:single`，失败则中止不产出 EXE |
+| `macos-client/app/build-app.command` | 同上；设 `SKIP_SINGLE=1` 可跳过（CI 已在上游统一构建时用）|
+
+CI 里也加了一道校验：`deploy.yml` 会跑 `build:single` 并检查产物**不含任何外部
+`.js`/`.css` 引用**（只允许 `compress.worker.js` 与 favicon）。一旦有人引入外链，
+客户端断网时就会白屏，这道检查会先失败。
+
+### 自动发布 Release（GitHub Actions）
+
+推一个 `v*` tag，云端会把三个产物全部构建出来并发布 Release：
+
+```
+push tag v6.1.0
+  → web      ubuntu-latest   测试 + build + build:single（校验自包含）
+  → windows  windows-2022    cargo build（ilammy/msvc-dev-cmd 提供 rc.exe）
+  → macos    macos-15        swiftc + cargo + codesign（arm64 原生构建）
+  → release  ubuntu-latest   汇总三份产物 + SHA256SUMS.txt → Release
+```
+
+产出：
+
+| 文件 | 内容 |
+| --- | --- |
+| `wetool-web-<ver>.zip` | 纯静态站点，解压即可部署到任意静态托管 |
+| `wetool-windows-<ver>.exe` | Windows 10/11 x64，内嵌整个工具箱 |
+| `wetool-macos-<ver>-arm64.zip` | Apple Silicon，解压得 `JPEG Clipboard.app` |
+
+版本号以 `package.json` 为单一来源，tag 必须与之匹配（`v6.1.0` ↔ `6.1.0`），
+不一致直接失败，避免发出去的包和版本号对不上。
+
+手动触发也可以：Actions → Release → Run workflow，填 tag。
+
+**为什么能在云端构建 macOS 包**：GitHub 的 `macos-15` runner 是 arm64 原生，
+自带 Xcode 16.4（含 `swiftc`）与 Rust 1.100，直接编译即可，不需要交叉编译。
+`windows-2022` 自带 Windows SDK，`winres` 写图标资源所需的 `rc.exe` 可用。
+
+客户端二进制**不进仓库**，只作为 Release 附件发布 —— 仓库里始终只有源码。
 
 项目已启用 `post-commit` 钩子（`.githooks/post-commit`，通过 `core.hooksPath` 生效）：向 `main` 提交后会自动 `git push origin main`。推送失败（离线等）不阻塞提交，只打印警告，下次提交会重试。
 

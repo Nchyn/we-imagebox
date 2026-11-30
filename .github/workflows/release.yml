@@ -1,0 +1,266 @@
+name: Release
+
+# 打 tag 时在云端把三个产物全部构建出来并发布 Release：
+#   wetool-web-<ver>.zip   纯静态站点（可直接部署到任意静态托管）
+#   wetool-windows-<ver>.exe
+#   wetool-macos-<ver>-arm64.zip   （内含 JPEG Clipboard.app）
+#
+# 客户端与网站内嵌同一份 dist-single/，所以先集中构建一次，再分发给两端。
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 发布用 tag（需与 package.json 版本一致，例如 v6.1.0）
+        required: true
+        type: string
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  PNPM_VERSION: '12.23.0'
+  NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+
+jobs:
+  # 单一来源：先确定版本号并构建一次单文件页面，供两个客户端复用
+  web:
+    name: 构建页面
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: 启用 pnpm
+        run: |
+          corepack enable
+          corepack prepare "pnpm@${PNPM_VERSION}" --activate
+          pnpm --version
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 确定版本号
+        id: ver
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "版本：$version"
+
+          # tag 与 package.json 必须一致，否则发出去的包和版本号对不上
+          ref_tag="${{ inputs.tag || github.ref_name }}"
+          if [ "$ref_tag" != "v$version" ]; then
+            echo "::error::tag 为 $ref_tag，但 package.json 是 $version（期望 v$version）"
+            exit 1
+          fi
+
+      - name: 单元测试
+        run: pnpm test
+
+      - name: 构建网站（dist/）
+        run: pnpm build
+
+      # 客户端内嵌的是这一份。与 dist/ 是两条独立路径，必须单独构建。
+      - name: 构建单文件页面（dist-single/）
+        run: |
+          pnpm build:single
+          test -s dist-single/index.html
+          test -s dist-single/compress.worker.js
+          test -s dist-single/favicon.ico
+
+          # 内嵌页面必须自包含，否则客户端断网白屏
+          leaks=$(grep -oE '(src|href)="\.?/?[^"]*\.(js|css)"' dist-single/index.html \
+                  | grep -vE 'compress\.worker\.js|favicon\.(svg|ico)' || true)
+          if [ -n "$leaks" ]; then
+            echo "::error::单文件页面仍引用外部资源"
+            echo "$leaks"
+            exit 1
+          fi
+          echo "单文件页面自包含校验通过"
+
+      # 两端客户端都从仓库根 dist-single/ 取资源
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-single
+          path: dist-single/
+          retention-days: 7
+
+      - name: 打包网站
+        run: |
+          cd dist
+          zip -qr "../wetool-web-${{ steps.ver.outputs.version }}.zip" .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: wetool-web-*.zip
+          retention-days: 7
+
+  windows:
+    name: 构建 Windows EXE
+    needs: web
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-single
+          path: dist-single
+
+      # build.rs 用 winres 写图标资源，需要 rc.exe；rustup 默认 msvc 工具链
+      # 依赖 VS 环境，用 ilammy 的 action 把 vcvars 变量注入到后续步骤。
+      - name: 配置 MSVC 环境
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: 编译
+        run: cargo build --locked --release --manifest-path windows-client/Cargo.toml
+
+      - name: 重命名并校验
+        shell: pwsh
+        run: |
+          $ver = '${{ needs.web.outputs.version }}'
+          $src = 'windows-client/target/release/jpeg-clipboard-windows.exe'
+          if (-not (Test-Path $src)) { throw "EXE 未生成：$src" }
+          $dst = "wetool-windows-$ver.exe"
+          Copy-Item $src $dst
+          $size = (Get-Item $dst).Length
+          if ($size -lt 500KB) { throw "EXE 体积异常：$size 字节，可能没内嵌页面" }
+          Write-Host "EXE: $dst（$([math]::Round($size/1MB,2)) MB）"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: wetool-windows-*.exe
+          retention-days: 7
+
+  macos:
+    name: 构建 macOS APP
+    needs: web
+    # macos-15 为 arm64，与本项目产出的 arm64 包一致
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-single
+          path: dist-single
+
+      # build-app.command 内部会调 corepack pnpm；当前 SKIP_SINGLE=1 跳过该分支，
+      # 但保留 node 环境，避免日后去掉 SKIP_SINGLE 时静默失败。
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: 启用 pnpm
+        run: |
+          corepack enable
+          corepack prepare "pnpm@${PNPM_VERSION}" --activate
+
+      - name: 编译并打包
+        env:
+          # 页面已在上游 job 构建好，跳过脚本内的重复构建
+          SKIP_SINGLE: '1'
+        run: |
+          bash macos-client/app/build-app.command
+          APP="macos-client/app/JPEG Clipboard.app"
+          test -d "$APP" || { echo "::error::.app 未生成"; exit 1; }
+
+          # 校验内嵌资源确实进去了，避免打出个空壳
+          SVC="$APP/Contents/Resources/mac-clipboard"
+          for f in jpeg-clipboard-service clipboard-helper; do
+            test -x "$SVC/$f" || { echo "::error::缺少可执行文件 $f"; exit 1; }
+          done
+          test -f "$APP/Contents/MacOS/JPEGClipboard" || { echo "::error::缺少主程序"; exit 1; }
+
+          # 用 ditto 保留可执行位与扩展属性；zip -r 会丢
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "wetool-macos-${{ needs.web.outputs.version }}-arm64.zip"
+          echo "APP 体积：$(du -sh "$APP" | cut -f1)"
+
+      - name: 校验签名
+        run: |
+          APP="macos-client/app/JPEG Clipboard.app"
+          codesign --verify --deep --strict "$APP"
+          echo "ad-hoc 签名校验通过"
+          codesign -dv "$APP" 2>&1 | head -5 || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: wetool-macos-*-arm64.zip
+          retention-days: 7
+
+  release:
+    name: 发布 Release
+    needs: [web, windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: 汇总产物
+        run: |
+          mkdir -p out
+          find artifacts -type f \( -name '*.zip' -o -name '*.exe' \) -exec cp {} out/ \;
+          ls -lh out/
+          count=$(find out -type f | wc -l)
+          if [ "$count" -ne 3 ]; then
+            echo "::error::期望 3 个产物，实际 $count 个"
+            exit 1
+          fi
+
+      - name: 生成校验和
+        run: |
+          cd out
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: 发布
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: Nchyn Toolbox ${{ needs.web.outputs.version }}
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: true
+          body: |
+            ## 产物
+
+            | 文件 | 说明 |
+            | --- | --- |
+            | `wetool-web-*.zip` | 纯静态站点，解压后可直接部署 |
+            | `wetool-windows-*.exe` | Windows 10/11 x64，双击运行，内嵌整个工具箱 |
+            | `wetool-macos-*-arm64.zip` | Apple Silicon，解压得 `JPEG Clipboard.app` |
+
+            ## 安装说明
+
+            **Windows**：直接运行 EXE。首次启动若提示"未知发布者"，选「更多信息 → 仍要运行」。
+
+            **macOS**：解压后把 `.app` 拖进「应用程序」。首次打开会被 Gatekeeper 拦截
+            （ad-hoc 签名、未公证），到「系统设置 → 隐私与安全性」点「仍要打开」。
+
+            两端客户端都内嵌了完整工具箱，断网可用。网页端与 EXE/APP 内置页面同源构建，
+            版本一致。
+
+            `SHA256SUMS.txt` 为各产物的 SHA-256 校验值。
+          files: |
+            out/*.zip
+            out/*.exe
+            out/SHA256SUMS.txt
