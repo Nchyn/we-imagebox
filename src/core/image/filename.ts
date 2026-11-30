@@ -69,6 +69,16 @@ export function baseName(fileName: string): string {
   return fileName.split(/[\\/]/).pop() ?? fileName;
 }
 
+/**
+ * 去掉扩展名的文件名（重命名拼接用，避免出现 a.png.jpg）。
+ * stemName('a/b/photo.png') → 'photo'
+ */
+export function stemName(fileName: string): string {
+  const base = baseName(fileName);
+  const dot = base.lastIndexOf('.');
+  return dot > 0 ? base.slice(0, dot) : base;
+}
+
 /** 图片格式简写，用于表格徽标。 */
 export function imageFormatOf(fileName: string): 'JPEG' | 'PNG' | 'WebP' | '—' {
   const match = fileName.toLowerCase().match(IMAGE_EXT);
