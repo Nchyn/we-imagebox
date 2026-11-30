@@ -48,7 +48,7 @@ export function Rail(props: RailProps) {
         </span>
         <span className="tb-rail__titles">
           <span className="tb-rail__title">工具箱</span>
-          <span className="tb-rail__version">Nchyn Toolbox · 6.1.0</span>
+          <span className="tb-rail__version">Nchyn Toolbox · 6.2.0</span>
         </span>
         {isNarrow ? (
           <Button

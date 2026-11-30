@@ -1,4 +1,4 @@
-# macOS 文件剪贴板服务 · 6.1.0
+# macOS 文件剪贴板服务 · 6.2.0
 
 无 Python 的 arm64 Rust 后台，内嵌与 Windows 客户端同一份 `dist-single/` 单文件页面。
 不含图像解码器、ZIP 解压器、统计脚本、Python 运行时、外部 HTTP 服务器或运行时资源目录。

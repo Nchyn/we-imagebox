@@ -667,7 +667,7 @@ fn main() {
         );
         wc.hIcon = if icon.is_null() { LoadIconW(null_mut(), IDI_APPLICATION) } else { icon };
         if RegisterClassW(&wc)==0 {alert(null_mut(),"Window registration failed");return;}
-        let hwnd=CreateWindowExW(0,class.as_ptr(),wide("Nchyn Toolbox 剪贴板 · 6.1").as_ptr(),WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,px(756),px(483),null_mut(),null_mut(),instance,null());
+        let hwnd=CreateWindowExW(0,class.as_ptr(),wide("Nchyn Toolbox 剪贴板 · 6.2").as_ptr(),WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,px(756),px(483),null_mut(),null_mut(),instance,null());
         if hwnd.is_null(){alert(null_mut(),"Cannot create main window");return;}
         apply_theme(hwnd);
         let title=control(hwnd,"STATIC","本机文件剪贴板",0,28,24,680,32,0);

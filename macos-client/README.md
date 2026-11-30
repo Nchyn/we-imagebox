@@ -1,6 +1,6 @@
-# Nchyn Toolbox · macOS 客户端 6.1
+# Nchyn Toolbox · macOS 客户端 6.2
 
-配套 Web 端 6.1.0 的文件剪贴板客户端：内嵌整个工具箱单文件页面，断网可用；
+配套 Web 端 6.2.0 的文件剪贴板客户端：内嵌整个工具箱单文件页面，断网可用；
 同时提供本地 HTTP 服务，让浏览器把生成的 JPEG / ZIP 写入系统剪贴板。
 
 与 [windows-client](../windows-client/) 共用同一份 `dist-single/` 产物、同一套桥接协议
@@ -124,6 +124,7 @@ cargo test --locked --manifest-path macos-client/service/Cargo.toml
 
 | 版本 | 说明 |
 | --- | --- |
+| 6.2 | 内嵌 6.2.0 工具箱，新增图片处理工具 |
 | 6.1 | 内嵌 6.1.0 工具箱，Swift UI + Rust 后台，与 Windows 端协议对齐 |
 | 5.6 | 上一代，Python 服务 |
 

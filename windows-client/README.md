@@ -1,6 +1,6 @@
-# Nchyn Toolbox · Windows 客户端 6.1
+# Nchyn Toolbox · Windows 客户端 6.2
 
-配套 Web 端 6.1.0。把整个工具箱（批量图片压缩 / 图片拼接 / 素材信息卡片）编译进一个 EXE，断网可用；
+配套 Web 端 6.2.0。把整个工具箱（批量图片压缩 / 图片拼接 / 图片处理 / 素材信息卡片）编译进一个 EXE，断网可用；
 同时提供本地 HTTP 服务，让浏览器页面把生成的 JPEG / ZIP 写入系统文件剪贴板。
 
 Rust + Win32 原生窗口（`windows-sys`），不是 WebView。客户端不编解码、不上传云端，
@@ -88,6 +88,7 @@ cargo build --release             # 产物：target/release/jpeg-clipboard-windo
 
 | 版本 | 说明 |
 | --- | --- |
+| 6.2 | 内置 6.2.0 工具箱，新增图片处理工具 |
 | 6.1 | 内置新工具箱（6.1.0），单文件构建，图标统一 |
 | 5.6 | 上一代压缩器，内置旧 `indexv2.html` |
 

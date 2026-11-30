@@ -1,8 +1,8 @@
 # Nchyn Toolbox
 
-图像与数据工具箱。三个工具共用一套 Fluent Design 外壳。
+图像与数据工具箱。四个工具共用一套 Fluent Design 外壳。
 
-![三个工具：批量图片压缩 / 图片拼接 / 素材信息卡片](docs/preview.png)
+![四个工具：批量图片压缩 / 图片拼接 / 图片处理 / 素材信息卡片](docs/preview.png)
 
 ## 功能
 
@@ -10,6 +10,7 @@
 |---|---|
 | **批量图片压缩** | 拖放 / 文件夹 / 粘贴导入；按文件名规则（`预览`、`落地页`、`-300KB`）或 14 条分辨率对照表自动定目标体积；Worker 池 + OffscreenCanvas 做质量/缩放二分搜索；拖入文件夹时可选「覆盖原文件夹 / 压缩后放入剪贴板 / 下载 ZIP」；单张或整批一键进系统文件剪贴板 |
 | **图片拼接** | 按图片高度自动分组换行拼成一张长图；间距 / 外边距 / 标签 / 背景（深色 / 浅色 / 自动）可调；预览即产出，PNG 超过 20MB 时等比收缩；点击预览开 1:1 查看器；导出 JPEG |
+| **图片处理** | 多步组合批处理：转格式（JPEG / PNG / WebP）、改尺寸（宽高 / 百分比 / 快速预设 / 锁比例）、旋转翻转、加 Logo 与文字水印、四向裁切、重命名（匹配替换 + 拼接编号）；改配置 500ms 防抖自动重转；结果可单条删除、灯箱对比原图、打包下载 ZIP |
 | **素材信息卡片** | 表格导入（CSV / TSV / XLSX 多工作表），自动识别 UTF-8 / GB18030 编码、分隔符与表头行；六列自动映射；按素材 URL 聚合、排序、筛选；卡片网格（每行 5 列）+ 详情弹窗；视频悬停静音播放、弹窗自动循环播放 |
 
 ## 快速开始
@@ -66,6 +67,7 @@ src/
   components/   EmptyState · DropZone · SettingsCard · Badge · Metrics · ProgressBar
   core/         与 React 无关的纯逻辑，可单测、可移植
     image/      文件名规则 · 分辨率表 · 目标解析 · 压缩策略 · Worker 池 · ZIP/目录输出
+                · 几何变换（裁剪/缩放/旋转）· 水印渲染 · 重命名模板
     tabular/    编码探测 · 分隔符 · 表头定位 · 列映射 · 聚合 · XLSX 多表合并
     stitch/     排序 · 排版 · 尺寸上限降级
     bridge/     本地剪贴板桥客户端（上传 JPEG / ZIP，CORS 预检回落）
@@ -73,11 +75,14 @@ src/
   tools/
     image-compressor/   压缩器 + dropEntries（自有拖入递归）
     image-stitcher/     拼接器 + dropEntries · directoryInput · previewBudget（20MB 收缩）
+    image-processor/    处理页 + WatermarkDialog（水印画布编辑器）· preferences
     material-cards/     卡片页
     _template/          新增功能的模板
   workers/      compress.worker.ts（OffscreenCanvas 编码）
-tests/          image / tabular / stitch / xlsx / settings / previewBudget 六组单测
+tests/          9 组单测：image / tabular / stitch / xlsx / settings / previewBudget
+                / geometry / watermark / renameTemplate
 docs/design.md  设计文档：令牌、侧栏规格、各工具线框、扩展契约
+docs/image-processor.md  图片处理工具技术说明
 public/         favicon.svg · favicon.ico
 windows-client/ Windows 原生客户端（Rust + Win32，内嵌整个工具箱）
 macos-client/   macOS 客户端（Swift/AppKit 界面 + Rust 后台）
@@ -141,15 +146,17 @@ macOS 端在 Windows 协议上扩展了 `X-File-Name` / `X-Archive-Name`，
 
 | 改动范围 | 版本处理 |
 |---|---|
-| 只有 Web 端（`src/`）| Web 次位 +1：`6.1.0` → `6.1.1` |
-| Web + 客户端都改 | 三者同步升级：exe/app 记 `6.2`，Web 记 `6.2.0` |
+| 只有 Web 端（`src/`）| Web 次位 +1：`6.2.0` → `6.2.1` |
+| Web + 客户端都改 | 三者同步升级：exe/app 记 `6.3`，Web 记 `6.3.0` |
 
 - exe / app 用两位（`x.x`），Web 用三位（`x.x.x`）
-- 版本号写在四处，需保持一致：
+- 版本号写在六处，需保持一致：
   `package.json`、`windows-client/Cargo.toml`、`macos-client/service/Cargo.toml`、
-  `macos-client/app/Info.plist`（`CFBundleShortVersionString` 记 `6.1`，
-  `CFBundleVersion` 记 `61`）
-- Windows 窗口标题里也带版本（`Nchyn Toolbox 剪贴板 · 6.1`）
+  两个 `Cargo.lock`（自身包条目）、`macos-client/app/Info.plist`
+  （`CFBundleShortVersionString` 记 `6.2`，`CFBundleVersion` 记 `62`）
+- 两处窗口标题里也带版本（`Nchyn Toolbox 剪贴板 · 6.2`）
+- 侧栏底部与设置对话框的「关于」也会显示版本
+- `Cargo.lock` 忘了改会让 `cargo build --locked` 直接失败，这算好消息 —— 不会静默出错
 - 推 `v*` tag 时 Release workflow 会校验 tag 与 `package.json` 一致，不一致直接失败
 
 ### 自动部署（GitHub Actions）
@@ -220,7 +227,7 @@ CI 里也加了一道校验：`deploy.yml` 会跑 `build:single` 并检查产物
 推一个 `v*` tag，云端会把三个产物全部构建出来并发布 Release：
 
 ```
-push tag v6.1.0
+push tag v6.2.0
   → web      ubuntu-latest   测试 + build + build:single（校验自包含）
   → windows  windows-2022    cargo build（ilammy/msvc-dev-cmd 提供 rc.exe）
   → macos    macos-15        swiftc + cargo + codesign（arm64 原生构建）
@@ -235,7 +242,7 @@ push tag v6.1.0
 | `wetool-windows-<ver>.exe` | Windows 10/11 x64，内嵌整个工具箱 |
 | `wetool-macos-<ver>-arm64.zip` | Apple Silicon，解压得 `JPEG Clipboard.app` |
 
-版本号以 `package.json` 为单一来源，tag 必须与之匹配（`v6.1.0` ↔ `6.1.0`），
+版本号以 `package.json` 为单一来源，tag 必须与之匹配（`v6.2.0` ↔ `6.2.0`），
 不一致直接失败，避免发出去的包和版本号对不上。
 
 手动触发也可以：Actions → Release → Run workflow，填 tag。

@@ -39,7 +39,7 @@
 `.github/workflows/release.yml` 在推 `v*` tag 时于云端完成三平台构建并发布 GitHub Release：
 
 ```
-push tag v6.1.0
+push tag v6.2.0
   → web      ubuntu-latest   测试 + build + build:single（自包含校验）
   → windows  windows-2022    cargo build（ilammy/msvc-dev-cmd 提供 rc.exe）
   → macos    macos-15        swiftc + cargo + codesign（arm64 原生构建）
@@ -52,7 +52,7 @@ push tag v6.1.0
 | `wetool-windows-<ver>.exe` | Windows 10/11 x64，内嵌整个工具箱 |
 | `wetool-macos-<ver>-arm64.zip` | Apple Silicon，解压得 `JPEG Clipboard.app` |
 
-版本号以 `package.json` 为单一来源，tag 必须匹配（`v6.1.0` ↔ `6.1.0`），不一致直接失败。
+版本号以 `package.json` 为单一来源，tag 必须匹配（`v6.2.0` ↔ `6.2.0`），不一致直接失败。
 手动触发：Actions → Release → Run workflow，填 tag。
 
 客户端二进制**不进仓库**，只作为 Release 附件发布。
@@ -204,6 +204,6 @@ corepack pnpm build     # 必须零警告
 
 ## 8. 版本号
 
-版本在 `package.json` 的 `version` 字段（当前 `6.1.0`），侧栏底部会显示 `Nchyn Toolbox · <version>`。
+版本在 `package.json` 的 `version` 字段（当前 `6.2.0`），侧栏底部会显示 `Nchyn Toolbox · <version>`。
 
 新增功能时按仓库既有规则递增（详见 README「版本控制」章节）。
