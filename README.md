@@ -80,19 +80,29 @@ tests/          image / tabular / stitch / xlsx / settings / previewBudget 六�
 docs/design.md  设计文档：令牌、侧栏规格、各工具线框、扩展契约
 public/         favicon.svg · favicon.ico
 windows-client/ Windows 原生客户端（Rust + Win32，内嵌整个工具箱）
+macos-client/   macOS 客户端（Swift/AppKit 界面 + Rust 后台）
 ```
 
-## Windows 客户端
+## 桌面客户端
 
-仓库内的 `windows-client/` 是一个独立编译的 EXE：原生 Win32 窗口 + 本地 HTTP 服务，
-把整个工具箱编译进去，断网可用，同时让页面把生成的 JPEG / ZIP 写入系统文件剪贴板。
+`windows-client/` 与 `macos-client/` 是两个独立编译的原生客户端，共用同一份
+`dist-single/` 单文件页面与同一套本地桥接协议（version=4，端口 `127.0.0.1:48731–48735`）。
+两者都把整个工具箱编译进去，断网可用，同时让页面把生成的 JPEG / ZIP 写入系统文件剪贴板。
 
 ```bash
-corepack pnpm build:single            # 先生成单文件页面
-cd windows-client && cargo build --release
+corepack pnpm build:single            # 先生成单文件页面（两端共用）
 ```
 
-详见 [windows-client/README.md](windows-client/README.md)。
+| 平台 | 构建 | 运行时 |
+| --- | --- | --- |
+| Windows | `cd windows-client && cargo build --release` | Rust + Win32 单 EXE，关闭窗口即退出 |
+| macOS | `bash macos-client/app/build-app.command` | Swift/AppKit + Rust 后台，关闭窗口驻留菜单栏 |
+
+详见 [windows-client/README.md](windows-client/README.md) 与
+[macos-client/README.md](macos-client/README.md)。
+
+macOS 端在 Windows 协议上扩展了 `X-File-Name` / `X-Archive-Name`，
+保存文件时保留网页给出的原始文件名。
 
 ## 与旧实现的行为一致性
 

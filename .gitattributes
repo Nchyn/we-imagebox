@@ -1,0 +1,24 @@
+# shell 脚本必须保持 LF：CRLF 会让 macOS/Linux 报 bad interpreter
+*.command text eol=lf
+*.sh      text eol=lf
+
+# Windows 构建脚本按 CRLF 无碍，但保持统一
+*.bat     text eol=crlf
+*.ps1     text eol=crlf
+
+# Rust / TS / 文档统一 LF
+*.rs      text eol=lf
+*.toml    text eol=lf
+*.ts      text eol=lf
+*.tsx     text eol=lf
+*.css     text eol=lf
+*.md      text eol=lf
+*.yml     text eol=lf
+*.json    text eol=lf
+*.plist   text eol=lf
+
+# 二进制资源不要做行尾转换
+*.ico     binary
+*.png     binary
+*.jpg     binary
+*.zip     binary

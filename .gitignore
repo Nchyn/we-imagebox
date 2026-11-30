@@ -2,6 +2,10 @@ node_modules/
 dist/
 dist-single/
 windows-client/target/
+macos-client/service/target/
+macos-client/app/JPEG Clipboard.app/
+macos-client/app/.native-build.*/
+macos-client/app/.module-cache/
 *.local
 .DS_Store
 *.tsbuildinfo
