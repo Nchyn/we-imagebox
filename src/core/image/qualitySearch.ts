@@ -118,7 +118,11 @@ export function scaledSize(width: number, height: number, scale: number): { widt
 
 /**
  * 欠压补探的收敛目标：结果达到目标的这个比例就算够贴近，不再往上试。
- * 与「偏差不超过 15%」对应 —— 落在 [85%, 100%] 区间即视为命中。
+ *
+ * 取 0.85，对应「偏差 ≤ 15%」。曾试过提到 0.92 追求更贴近，但用 13 张真实
+ * 素材实测后回退：达标率从 11/13 掉到 5/13，平均编码从 5 次涨到 7.5 次，
+ * 而实际输出一个字节都没变 —— 那些在 85%~91% 的图质量已经到 0.96~1.00，
+ * 是 JPEG 编码上限，阈值再高也压不出更多。
  */
 export const UNDERSHOOT_FLOOR = 0.85;
 
@@ -174,7 +178,15 @@ export async function searchHigherQuality(
   return { value: best, iterations, underTarget: true };
 }
 
-/** 二分搜索质量参数时的初始猜测：高分辨率图通常需要更低质量，这里用分辨率粗略估计。 */
+/**
+ * 二分搜索质量参数时的初始猜测：高分辨率图通常需要更低质量，这里用分辨率粗略估计。
+ *
+ * 档位刻意保持偏低。曾整体抬高到 0.97/0.92/0.86/0.78/0.68，用 13 张真实素材
+ * 实测后回退：平均编码只省 0.3 次，但部分图反而变差 —— 起点抬高后第一次就
+ * 落在 85%~92% 区间，被判定「够近」直接收工，不再精修。
+ * 例如 1280×486 打 140KB 从 98% 掉到 86%。
+ * 低起点配合补探更稳：起点必然欠压 → 触发补探 → 收敛到真正的最大值。
+ */
 export function guessInitialQuality(pixelCount: number, targetBytes: number): number {
   const bytesPerPixel = targetBytes / Math.max(1, pixelCount);
   if (bytesPerPixel >= 0.5) return 0.92;
