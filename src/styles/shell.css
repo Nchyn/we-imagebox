@@ -544,3 +544,12 @@
   outline: 2px solid var(--colorStrokeFocus2);
   outline-offset: 1px;
 }
+
+/*
+ * Toast 容器默认 bottom: 16px，会被 30px 高的状态栏压住 14px。
+ * 抬到状态栏上方再留 16px 呼吸空间。
+ * 用 !important 是因为 Fluent 把 inset 写在 inline style 上。
+ */
+.fui-Toaster {
+  bottom: calc(var(--statusbar-height) + 16px) !important;
+}
