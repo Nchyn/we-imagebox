@@ -1,11 +1,17 @@
 name: Release
 
 # 打 tag 时在云端把三个产物全部构建出来并发布 Release：
-#   wetool-web-<ver>.zip   纯静态站点（可直接部署到任意静态托管）
-#   wetool-windows-<ver>.exe
-#   wetool-macos-<ver>-arm64.zip   （内含 JPEG Clipboard.app）
+#   wetool-web-<web>.zip          纯静态站点（可直接部署到任意静态托管）
+#   wetool-windows-<client>.exe
+#   wetool-macos-<client>-arm64.zip  （内含 JPEG Clipboard.app）
 #
 # 客户端与网站内嵌同一份 dist-single/，所以先集中构建一次，再分发给两端。
+#
+# 版本两条线：
+#   web     = package.json            网页每改一次 +1，tag 跟它走
+#   client  = windows-client/Cargo.toml  只有客户端本体改动才 +1
+# 纯网页改动也会重建 Release（让客户端带上新页面），但 exe/app 自身的
+# 版本号不变 —— 避免每个客户端版本历史里塞满无意义条目。
 
 on:
   push:
@@ -30,11 +36,18 @@ env:
 
 jobs:
   # 单一来源：先确定版本号并构建一次单文件页面，供两个客户端复用
+  #
+  # 版本分两条线：
+  #   web       = package.json，网页每改一次就 +1（6.2.0 → 6.2.1）
+  #   client    = windows-client/Cargo.toml，只有客户端本体改动才 +1（保持 6.2）
+  # 客户端内嵌的页面随 web 版本更新，但 exe/app 自身的版本号不必跟着动 ——
+  # 否则纯网页改动也会在每个客户端版本历史里留下一条无意义记录。
   web:
     name: 构建页面
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.ver.outputs.version }}
+      client_version: ${{ steps.ver.outputs.client_version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -56,12 +69,24 @@ jobs:
         run: |
           version="$(node -p "require('./package.json').version")"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "版本：$version"
+          echo "网页版本：$version"
 
-          # tag 与 package.json 必须一致，否则发出去的包和版本号对不上
+          # 客户端版本以 Windows 的 Cargo.toml 为源（两端须一致）
+          client="$(sed -n 's/^version = "\(.*\)"/\1/p' windows-client/Cargo.toml | head -1)"
+          echo "client_version=$client" >> "$GITHUB_OUTPUT"
+          echo "客户端版本：$client"
+
+          # tag 跟网页版本走：网页改了就要能发新 tag
           ref_tag="${{ inputs.tag || github.ref_name }}"
           if [ "$ref_tag" != "v$version" ]; then
             echo "::error::tag 为 $ref_tag，但 package.json 是 $version（期望 v$version）"
+            exit 1
+          fi
+
+          # 两端客户端版本必须一致，否则发出去的包自己就对不上
+          mac_client="$(sed -n 's/^version = "\(.*\)"/\1/p' macos-client/service/Cargo.toml | head -1)"
+          if [ "$client" != "$mac_client" ]; then
+            echo "::error::Windows 客户端版本 $client 与 macOS 的 $mac_client 不一致"
             exit 1
           fi
 
@@ -132,7 +157,7 @@ jobs:
       - name: 重命名并校验
         shell: pwsh
         run: |
-          $ver = '${{ needs.web.outputs.version }}'
+          $ver = '${{ needs.web.outputs.client_version }}'
           $src = 'windows-client/target/release/jpeg-clipboard-windows.exe'
           if (-not (Test-Path $src)) { throw "EXE 未生成：$src" }
           $dst = "wetool-windows-$ver.exe"
@@ -188,7 +213,7 @@ jobs:
           test -f "$APP/Contents/MacOS/JPEGClipboard" || { echo "::error::缺少主程序"; exit 1; }
 
           # 用 ditto 保留可执行位与扩展属性；zip -r 会丢
-          ditto -c -k --sequesterRsrc --keepParent "$APP" "wetool-macos-${{ needs.web.outputs.version }}-arm64.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "wetool-macos-${{ needs.web.outputs.client_version }}-arm64.zip"
           echo "APP 体积：$(du -sh "$APP" | cut -f1)"
 
       - name: 校验签名
@@ -241,6 +266,17 @@ jobs:
           prerelease: false
           fail_on_unmatched_files: true
           body: |
+            ## 版本
+
+            | | 版本 |
+            | --- | --- |
+            | 网页 / 内置页面 | `${{ needs.web.outputs.version }}` |
+            | 客户端程序（EXE / APP） | `${{ needs.web.outputs.client_version }}` |
+
+            两个版本各自独立演进：网页每改一次就升，客户端只在自身代码变动时才升。
+            本次客户端内嵌的页面已更新到 `${{ needs.web.outputs.version }}`，
+            但客户端程序本身仍是 `${{ needs.web.outputs.client_version }}`。
+
             ## 产物
 
             | 文件 | 说明 |
@@ -256,8 +292,7 @@ jobs:
             **macOS**：解压后把 `.app` 拖进「应用程序」。首次打开会被 Gatekeeper 拦截
             （ad-hoc 签名、未公证），到「系统设置 → 隐私与安全性」点「仍要打开」。
 
-            两端客户端都内嵌了完整工具箱，断网可用。网页端与 EXE/APP 内置页面同源构建，
-            版本一致。
+            两端客户端都内嵌了完整工具箱，断网可用；内置页面与本 Release 的网页版本一致。
 
             `SHA256SUMS.txt` 为各产物的 SHA-256 校验值。
           files: |

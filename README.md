@@ -144,19 +144,30 @@ macOS 端在 Windows 协议上扩展了 `X-File-Name` / `X-Archive-Name`，
 
 ### 版本号规则
 
-| 改动范围 | 版本处理 |
-|---|---|
-| 只有 Web 端（`src/`）| Web 次位 +1：`6.2.0` → `6.2.1` |
-| Web + 客户端都改 | 三者同步升级：exe/app 记 `6.3`，Web 记 `6.3.0` |
+版本分两条独立的线，各自演进：
 
-- exe / app 用两位（`x.x`），Web 用三位（`x.x.x`）
-- 版本号写在六处，需保持一致：
-  `package.json`、`windows-client/Cargo.toml`、`macos-client/service/Cargo.toml`、
+| 线 | 来源 | 何时 +1 |
+|---|---|---|
+| **网页** | `package.json`（三位 `x.x.x`） | 网页每改一次就升 |
+| **客户端程序** | `windows-client/Cargo.toml`（两位 `x.x`） | 只有客户端本体改动才升 |
+
+| 改动范围 | 处理 |
+|---|---|
+| 只有 Web 端（`src/`） | 网页 `6.2.0` → `6.2.1`；客户端保持 `6.2`。**仍要打 tag 重建 Release**，让 EXE/APP 内嵌新页面 |
+| Web + 客户端都改 | 网页 `6.3.0`，客户端 `6.3`；两个 `Cargo.toml` 必须一致 |
+
+- tag 跟**网页版本**走：`v6.2.1` ↔ `package.json` 的 `6.2.1`
+- 纯网页改动时，产物名会不同：`wetool-web-6.2.1.zip` 但与
+  `wetool-windows-6.2.0.exe`、`wetool-macos-6.2.0-arm64.zip` 同时发布 ——
+  这是刻意的，客户端程序本身确实没变
+- 客户端版本写在五处，需保持一致：
+  `windows-client/Cargo.toml`、`macos-client/service/Cargo.toml`、
   两个 `Cargo.lock`（自身包条目）、`macos-client/app/Info.plist`
   （`CFBundleShortVersionString` 记 `6.2`，`CFBundleVersion` 记 `62`）
-- 两处窗口标题里也带版本（`Nchyn Toolbox 剪贴板 · 6.2`）
-- 侧栏底部与设置对话框的「关于」也会显示版本
+- 两处窗口标题里也带客户端版本（`Nchyn Toolbox 剪贴板 · 6.2`）
+- 网页版本另见：`package.json`、侧栏底部、设置对话框「关于」
 - `Cargo.lock` 忘了改会让 `cargo build --locked` 直接失败，这算好消息 —— 不会静默出错
+- Release workflow 会校验两个 `Cargo.toml` 版本一致，并校验 tag 与 `package.json` 一致
 - 推 `v*` tag 时 Release workflow 会校验 tag 与 `package.json` 一致，不一致直接失败
 
 ### 自动部署（GitHub Actions）
@@ -227,23 +238,27 @@ CI 里也加了一道校验：`deploy.yml` 会跑 `build:single` 并检查产物
 推一个 `v*` tag，云端会把三个产物全部构建出来并发布 Release：
 
 ```
-push tag v6.2.0
+push tag v6.2.1
   → web      ubuntu-latest   测试 + build + build:single（校验自包含）
   → windows  windows-2022    cargo build（ilammy/msvc-dev-cmd 提供 rc.exe）
   → macos    macos-15        swiftc + cargo + codesign（arm64 原生构建）
   → release  ubuntu-latest   汇总三份产物 + SHA256SUMS.txt → Release
 ```
 
-产出：
+产出（<web> 与 <client> 可能是不同版本号）：
 
 | 文件 | 内容 |
 | --- | --- |
-| `wetool-web-<ver>.zip` | 纯静态站点，解压即可部署到任意静态托管 |
-| `wetool-windows-<ver>.exe` | Windows 10/11 x64，内嵌整个工具箱 |
-| `wetool-macos-<ver>-arm64.zip` | Apple Silicon，解压得 `JPEG Clipboard.app` |
+| `wetool-web-<web>.zip` | 纯静态站点，解压即可部署到任意静态托管 |
+| `wetool-windows-<client>.exe` | Windows 10/11 x64，内嵌整个工具箱 |
+| `wetool-macos-<client>-arm64.zip` | Apple Silicon，解压得 `JPEG Clipboard.app` |
 
-版本号以 `package.json` 为单一来源，tag 必须与之匹配（`v6.2.0` ↔ `6.2.0`），
-不一致直接失败，避免发出去的包和版本号对不上。
+tag 跟**网页版本**走（`v6.2.1` ↔ `package.json` 的 `6.2.1`），不一致直接失败。
+客户端产物的版本号取自 `windows-client/Cargo.toml`；workflow 会校验它与
+`macos-client/service/Cargo.toml` 一致，但**不与网页版本比较** —— 两个版本线独立。
+
+所以纯网页改动也会打 tag 重建 Release：客户端内嵌的页面是新的，但 exe/app
+自身的版本号不变。这样客户端版本历史里不会塞满「只改了网页」的条目。
 
 手动触发也可以：Actions → Release → Run workflow，填 tag。
 
