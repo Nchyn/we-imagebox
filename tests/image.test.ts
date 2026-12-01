@@ -3,7 +3,7 @@ import { matchFilenameTarget, stripSizeParam, replaceExtension, imageFormatOf } 
 import { matchResolution, RESOLUTION_TARGETS } from '../src/core/image/resolutionTargets';
 import { resolveTarget } from '../src/core/image/targetResolver';
 import { planCompression, chooseSmaller, savingsPercent } from '../src/core/image/compressPlan';
-import { scaledSize } from '../src/core/image/qualitySearch';
+import { scaledSize, isUndershoot, searchHigherQuality, UNDERSHOOT_FLOOR } from '../src/core/image/qualitySearch';
 
 describe('文件名规则', () => {
   it('关键词 预览 / 落地页 优先于体积参数', () => {
@@ -147,6 +147,62 @@ describe('压缩策略', () => {
     expect(plan.halveDimensions).toBe(true);
   });
 
+  it('超大图忽略输入框目标，改用贴入上限', () => {
+    // 原图 80MB、输入框目标 300KB：不该按 300KB 硬压，只保证 ≤20MB
+    const plan = planCompression({
+      fileName: 'huge.jpg',
+      bytes: 80_000_000,
+      targetBytes: 300_000,
+      convertPngToJpeg: false,
+      halveAboveBytes: 20_000_000,
+      pasteLimitBytes: 20_000_000,
+    });
+    expect(plan.halveDimensions).toBe(true);
+    expect(plan.effectiveTargetBytes).toBe(20_000_000);
+  });
+
+  it('超大图优先于「已达标就跳过」', () => {
+    // 25MB 的 PNG，目标 30MB —— 表面已达标，但超过 20MB 贴入上限，
+    // 仍须减半并压到 20MB 以内
+    const plan = planCompression({
+      fileName: 'big.png',
+      bytes: 25_000_000,
+      targetBytes: 30_000_000,
+      convertPngToJpeg: false,
+      halveAboveBytes: 20_000_000,
+      pasteLimitBytes: 20_000_000,
+    });
+    expect(plan.action).toBe('compress');
+    expect(plan.halveDimensions).toBe(true);
+    expect(plan.effectiveTargetBytes).toBe(20_000_000);
+  });
+
+  it('未超阈值时沿用输入框目标', () => {
+    const plan = planCompression({
+      fileName: 'normal.jpg',
+      bytes: 5_000_000,
+      targetBytes: 300_000,
+      convertPngToJpeg: false,
+      halveAboveBytes: 20_000_000,
+      pasteLimitBytes: 20_000_000,
+    });
+    expect(plan.halveDimensions).toBe(false);
+    expect(plan.effectiveTargetBytes).toBe(300_000);
+  });
+
+  it('开关关闭（阈值 0）时不做减半', () => {
+    const plan = planCompression({
+      fileName: 'huge.jpg',
+      bytes: 80_000_000,
+      targetBytes: 300_000,
+      convertPngToJpeg: false,
+      halveAboveBytes: 0,
+      pasteLimitBytes: 20_000_000,
+    });
+    expect(plan.halveDimensions).toBe(false);
+    expect(plan.effectiveTargetBytes).toBe(300_000);
+  });
+
   it('结果更大时保留原图', () => {
     const outcome = chooseSmaller(1000, {
       bytes: 1200,
@@ -167,5 +223,49 @@ describe('压缩策略', () => {
   it('缩放尺寸至少 1px', () => {
     expect(scaledSize(100, 50, 0.5)).toEqual({ width: 50, height: 25 });
     expect(scaledSize(1, 1, 0.1)).toEqual({ width: 1, height: 1 });
+  });
+});
+
+describe('欠压补探', () => {
+  it('结果低于目标 85% 时判为欠压', () => {
+    expect(isUndershoot(66_000, 140_000)).toBe(true);   // 47%
+    expect(isUndershoot(93_000, 140_000)).toBe(true);   // 66%
+    expect(isUndershoot(120_000, 140_000)).toBe(false); // 86% 已够贴近
+    expect(isUndershoot(139_000, 140_000)).toBe(false);
+  });
+
+  it('超过目标不算欠压', () => {
+    expect(isUndershoot(150_000, 140_000)).toBe(false);
+  });
+
+  it('目标为 0 时不判定', () => {
+    expect(isUndershoot(100, 0)).toBe(false);
+  });
+
+  it('阈值就是偏差 15% 的补集', () => {
+    expect(UNDERSHOOT_FLOOR).toBe(0.85);
+  });
+
+  it('补探：上限 1.0 仍不超目标时直接取 1.0', async () => {
+    // 小图怎么压都到不了目标（300x200 的图凑不到 50KB）
+    const measure = async () => 40_000;
+    const r = await searchHigherQuality(50_000, 0.86, measure);
+    expect(r.value).toBe(1);
+    expect(r.underTarget).toBe(true);
+  });
+
+  it('补探：找到不超过目标的最大质量', async () => {
+    // 模拟单调关系：质量越高体积越大，140KB 目标下最优约 0.89
+    const measure = async (q: number) => Math.round(93_000 * (q / 0.78) ** 1.5);
+    const r = await searchHigherQuality(140_000, 0.78, measure);
+    expect(r.value).toBeGreaterThan(0.85);
+    expect(r.value).toBeLessThanOrEqual(1);
+    expect(await measure(r.value)).toBeLessThanOrEqual(140_000);
+  });
+
+  it('补探结果绝不劣于起点', async () => {
+    const measure = async () => 999_999; // 任何质量都超目标
+    const r = await searchHigherQuality(140_000, 0.78, measure);
+    expect(r.value).toBe(0.78);
   });
 });

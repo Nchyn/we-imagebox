@@ -116,6 +116,64 @@ export function scaledSize(width: number, height: number, scale: number): { widt
   };
 }
 
+/**
+ * 欠压补探的收敛目标：结果达到目标的这个比例就算够贴近，不再往上试。
+ * 与「偏差不超过 15%」对应 —— 落在 [85%, 100%] 区间即视为命中。
+ */
+export const UNDERSHOOT_FLOOR = 0.85;
+
+/**
+ * 判断一次编码结果是否「明显欠压」，值得继续向上探。
+ *
+ * 背景：guessInitialQuality 给的起始质量是按分辨率粗估的保守值。
+ * 如果它压出来就远小于目标，说明这张图比估算的更好压，
+ * 原逻辑会直接收工，白白浪费预算（实测有的图只用到 31%）。
+ */
+export function isUndershoot(bytes: number, targetBytes: number, floor = UNDERSHOOT_FLOOR): boolean {
+  if (targetBytes <= 0) return false;
+  return bytes <= targetBytes && bytes < targetBytes * floor;
+}
+
+/**
+ * 欠压时向上补探：在 [fromQuality, 1] 区间找「不超过目标的最大质量」。
+ *
+ * 与主二分不同，这里的 `from` 已经确认不超目标，所以从它往上走。
+ * 若 1.0 仍不超目标，直接返回 1.0（已经压到 JPEG 上限，无法更贴近）。
+ */
+export async function searchHigherQuality(
+  targetBytes: number,
+  fromQuality: number,
+  measure: (quality: number) => Promise<number>,
+  maxIterations = 8,
+): Promise<BinarySearchResult> {
+  const upper: number = QUALITY_SEARCH.maxQuality;
+  let low = fromQuality;
+  let high = upper;
+  let best = fromQuality;
+  let iterations = 0;
+
+  // 先试上限：很多小图在 1.0 也够不到目标，这一步能直接收敛
+  const topSize = await measure(upper);
+  iterations += 1;
+  if (topSize <= targetBytes) {
+    return { value: upper, iterations, underTarget: true };
+  }
+
+  while (iterations < maxIterations && high - low > 1e-4) {
+    iterations += 1;
+    const mid = (low + high) / 2;
+    const size = await measure(mid);
+    if (size <= targetBytes) {
+      best = mid;
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+
+  return { value: best, iterations, underTarget: true };
+}
+
 /** 二分搜索质量参数时的初始猜测：高分辨率图通常需要更低质量，这里用分辨率粗略估计。 */
 export function guessInitialQuality(pixelCount: number, targetBytes: number): number {
   const bytesPerPixel = targetBytes / Math.max(1, pixelCount);

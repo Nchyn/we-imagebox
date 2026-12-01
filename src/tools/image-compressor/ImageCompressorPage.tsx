@@ -78,6 +78,11 @@ interface Row {
   note?: string;
   quality?: number | null;
   scale?: number;
+  /**
+   * 这一行是否按「超大图减半」处理过：分辨率已减半、目标是 20MB 而不是输入框的值。
+   * 结果面板据此显示真实生效的目标，而不是那个被忽略的输入值。
+   */
+  halvedForPaste?: boolean;
   relativePath: string;
 }
 
@@ -100,6 +105,14 @@ const STATUS_LABELS: Record<RowStatus, { text: string; tone: 'success' | 'warnin
   error: { text: '失败', tone: 'danger' },
   kept: { text: '保留原图', tone: 'warning' },
 };
+
+/**
+ * 单张图能贴进企业微信的体积上限。
+ * 与本地剪贴板服务的单文件上限一致（bridge/client.ts 的 FILE_MAX_BYTES）。
+ * 「尺寸减半」开关打开时，超过这个体积的图会被减半并压到它以内，
+ * 不再受输入框目标约束 —— 这类超大图按 300KB 压既慢又不必要。
+ */
+const PASTE_LIMIT_BYTES = 20_000_000;
 
 /**
  * 是否在压缩完成后自动下载 / 写回。
@@ -141,6 +154,8 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
   // 默认开启：PNG 转 JPG 通常能显著减小体积
   const [convertPngToJpeg, setConvertPngToJpeg] = useState(prefs.convertPngToJpeg);
   const [halveLarge, setHalveLarge] = useState(prefs.halveLarge);
+  /** 不自动下载：压缩完成后直接放剪贴板，不触发 ZIP 下载 */
+  const [noAutoDownload, setNoAutoDownload] = useState(prefs.noAutoDownload);
   const [stripParams, setStripParams] = useState(prefs.stripParams);
   const [filter, setFilter] = useState<'all' | RowStatus>('all');
   const [query, setQuery] = useState('');
@@ -299,7 +314,8 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
       // 导入即开始压缩，无需再点「开始」
       autoQueueRef.current = next;
       setAutoTick((tick) => tick + 1);
-      onNotify(`新任务：${next.length} 张图片，开始自动压缩…`, 'success');
+      // 这里不再弹 toast：状态栏已经显示进度，紧接着压缩完成还会弹结果提示。
+      // 两条 toast 连发时，后一条会把前一条顶上去，看起来像"一闪就没了"。
     },
     [mode, manualKb, fallbackKb, useResolutionTable, onNotify],
   );
@@ -522,7 +538,9 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
           const result = await processImage(pool, row.file, {
             targetBytes: kbToBytes(row.target.kb),
             convertPngToJpeg,
-            halveAboveBytes: halveLarge ? 40_000_000 : 0,
+            // 开关打开时：超过 20MB 就减半，并强制压到 20MB 以内（忽略输入框目标）
+            halveAboveBytes: halveLarge ? PASTE_LIMIT_BYTES : 0,
+            pasteLimitBytes: PASTE_LIMIT_BYTES,
             stripParams,
           });
 
@@ -548,6 +566,8 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
                     outputUrl,
                     quality: result.outcome?.quality ?? null,
                     scale: result.outcome?.scale ?? 1,
+                    // 记下这一行走了超大图路径，结果面板要显示 20MB 而不是输入框目标
+                    halvedForPaste: halveLarge && row.file.size > PASTE_LIMIT_BYTES,
                     note:
                       result.reason === 'already-below-target'
                         ? '原本已小于目标'
@@ -622,11 +642,27 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
           return;
         }
         await sendBatchToClipboardRef.current(finished);
+      } else if (noAutoDownload && bridgeRef.current.state === 'online') {
+        /*
+         * 不自动下载：直接把结果放进文件剪贴板，不触发浏览器下载。
+         * 单张直贴、多张打 zip —— 用户往往是为了立刻粘贴，多一次解压没必要。
+         * 写入失败时退回 ZIP 下载，保证结果不丢。
+         */
+        if (finished.length === 0) return;
+        try {
+          await sendRowsToClipboardRef.current(finished);
+        } catch (error) {
+          onNotify(
+            `${error instanceof Error ? error.message : '放入剪贴板失败'}，已改为下载 ZIP`,
+            'warning',
+          );
+          await exportZipRef.current(finished, { silent: false });
+        }
       } else {
         await exportZipRef.current(finished, { silent: finished.length === 0 });
       }
     },
-    [convertPngToJpeg, halveLarge, stripParams, onNotify, targetKbEmpty, setStatus],
+    [convertPngToJpeg, halveLarge, stripParams, onNotify, targetKbEmpty, setStatus, noAutoDownload],
   );
 
   const resultRefs = useRef(new Map<string, Blob>());
@@ -656,6 +692,11 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
     (dir: FileSystemDirectoryHandle, rows: Row[]) => Promise<{ written: number; failed: number }>
   >(async () => ({ written: 0, failed: 0 }));
   const sendBatchToClipboardRef = useRef<(rows: Row[]) => Promise<void>>(async () => {});
+  /** 单张直贴（不打包），供「不自动下载」用 */
+  const sendRowsToClipboardRef = useRef<(rows: Row[]) => Promise<void>>(async () => {});
+  /** 读最新 bridge 状态，避免把整个对象塞进 runCompression 的依赖 */
+  const bridgeRef = useRef(bridge);
+  bridgeRef.current = bridge;
   /** 只把 zip 传到服务缓存，不碰剪贴板（覆盖模式下顺带留档） */
   const archiveToBridgeRef = useRef<(rows: Row[], alsoClipboard: boolean) => Promise<void>>(async () => {});
 
@@ -912,6 +953,45 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
     [bridge.state, bridge.connection, successRows, onNotify],
   );
 
+  // 单张直贴的 ref 必须在 handleSendRowToClipboard 之后赋值（const 有 TDZ）
+  sendRowsToClipboardRef.current = async (rows) => {
+    /*
+     * 「不自动下载」路径：失败必须往外抛，调用方才能回退到 ZIP 下载。
+     * 因此不复用 handleSendRowToClipboard / handleSendBatchToClipboard ——
+     * 它们内部吞掉异常并自己 toast，调用方看不出成败。
+     */
+    const connection = bridgeRef.current.connection;
+    if (!connection) throw new Error('本地服务未连接');
+
+    const files = rows
+      .map((row) => {
+        const blob = resultRefs.current.get(row.id);
+        return blob ? { name: row.outputName ?? row.file.name, blob } : null;
+      })
+      .filter((item): item is { name: string; blob: Blob } => item !== null);
+    if (files.length === 0) throw new Error('结果尚未生成');
+
+    setBridgeBusy(true);
+    try {
+      if (files.length === 1) {
+        // 单张：直接贴文件本身，不打 zip
+        await sendFileToClipboard(connection, files[0].blob, files[0].name);
+        onNotify(`「${files[0].name}」已放入文件剪贴板`, 'success');
+      } else {
+        // 多张：打 zip
+        const zip = await buildZip(files);
+        await sendArchiveToClipboard(
+          connection,
+          zip.blob,
+          `${batchFolderNameRef.current || '本批压缩'}_${clockForFile(new Date())}.zip`,
+        );
+        onNotify(`已把 ${files.length} 个文件打包放入剪贴板`, 'success');
+      }
+    } finally {
+      setBridgeBusy(false);
+    }
+  };
+
   /* ── 命令栏 ───────────────────────────────────────────────── */
 
   useEffect(() => {
@@ -1115,7 +1195,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
             }}
           />
         </SettingsRow>
-        <SettingsRow label="超过 40MB 时尺寸减半" hint="先减半再压缩，避免超大图卡顿">
+        <SettingsRow label="超过 20MB 时尺寸减半" hint="分辨率减半并压缩到 20MB 以内，适合贴入企微">
           <Switch
             checked={halveLarge}
             onChange={(_, data) => {
@@ -1137,7 +1217,19 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
 
       {/* 本地服务在线时才出现：整批打 zip 放进剪贴板 */}
       {bridge.state === 'online' && (
-        <SettingsCard title="文件剪贴板">
+        <SettingsCard
+          title="文件剪贴板"
+          action={
+            <Switch
+              checked={noAutoDownload}
+              label="不自动下载"
+              onChange={(_, data) => {
+                setNoAutoDownload(data.checked);
+                saveCompressPreferences({ noAutoDownload: data.checked });
+              }}
+            />
+          }
+        >
           <Button
             icon={<ClipboardPasteRegular />}
             disabled={bridgeBusy || successRows.length === 0}
@@ -1147,7 +1239,9 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
             本批 {successRows.length} 个放入剪贴板
           </Button>
           <div className="tb-muted">
-            打包为 zip 放入系统剪贴板，可直接粘贴到资源管理器，保留目录结构。
+            {noAutoDownload
+              ? '压缩后直接放入文件剪贴板：单张直贴，多张打 zip。不触发浏览器下载。'
+              : '打包为 zip 放入系统剪贴板，可直接粘贴到资源管理器，保留目录结构。'}
           </div>
         </SettingsCard>
       )}
@@ -1387,7 +1481,9 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
                             {row.width > 0 ? `${row.width}×${row.height}` : '—'}
                           </td>
                           <td className="tb-num">{formatBytesCompact(row.file.size)}</td>
-                          <td className="tb-num">{row.target.kb} KB</td>
+                          <td className="tb-num">
+                            {row.halvedForPaste ? '20 MB' : `${row.target.kb} KB`}
+                          </td>
                           <td className="tb-num">
                             {isResult || row.status === 'skipped' ? formatBytesCompact(row.outputBytes ?? 0) : '—'}
                           </td>
@@ -1651,7 +1747,9 @@ function PreviewDialog({ row, onClose }: { row: Row | null; onClose: () => void 
                   目标体积
                 </span>
                 <span>
-                  {row.target.kb} KB · {targetDetail(row)}
+                  {row.halvedForPaste
+                    ? `20 MB（超大图上限，已忽略 ${row.target.kb} KB 目标）`
+                    : `${row.target.kb} KB · ${targetDetail(row)}`}
                 </span>
               </div>
               <div className="tb-row">

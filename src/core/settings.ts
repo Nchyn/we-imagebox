@@ -114,6 +114,11 @@ export interface CompressPreferences {
   resTableAutoDisabled: boolean;
   convertPngToJpeg: boolean;
   halveLarge: boolean;
+  /**
+   * 不自动下载：压缩完成后直接把结果放进文件剪贴板，不触发 ZIP 下载。
+   * 单张直贴、多张打 zip；文件夹拖入的覆盖流程不受此项影响。
+   */
+  noAutoDownload: boolean;
   stripParams: boolean;
   /** 分辨率预设表是否展开（纯展示偏好） */
   presetOpen: boolean;
@@ -127,6 +132,7 @@ export const DEFAULT_COMPRESS_PREFERENCES: CompressPreferences = {
   resTableAutoDisabled: false,
   convertPngToJpeg: true,
   halveLarge: false,
+  noAutoDownload: false,
   stripParams: false,
   presetOpen: false,
 };
@@ -154,6 +160,10 @@ export function loadCompressPreferences(): CompressPreferences {
       DEFAULT_COMPRESS_PREFERENCES.convertPngToJpeg,
     ),
     halveLarge: bool(raw.halveLarge, DEFAULT_COMPRESS_PREFERENCES.halveLarge),
+    noAutoDownload: bool(
+      raw.noAutoDownload,
+      DEFAULT_COMPRESS_PREFERENCES.noAutoDownload,
+    ),
     stripParams: bool(raw.stripParams, DEFAULT_COMPRESS_PREFERENCES.stripParams),
     presetOpen: bool(raw.presetOpen, DEFAULT_COMPRESS_PREFERENCES.presetOpen),
   };

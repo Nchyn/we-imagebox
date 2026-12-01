@@ -92,6 +92,7 @@ describe('压缩参数偏好', () => {
       resTableAutoDisabled: false,
       convertPngToJpeg: true,
       halveLarge: false,
+      noAutoDownload: false,
       stripParams: false,
       presetOpen: false,
     });

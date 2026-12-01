@@ -5,7 +5,10 @@ import type { CompressRequest, CompressResponse } from '../../workers/compress.w
 export interface PipelineOptions {
   targetBytes: number;
   convertPngToJpeg: boolean;
+  /** 超过该体积时尺寸减半（0 表示关闭） */
   halveAboveBytes: number;
+  /** 减半生效时强制压到该体积以内；缺省沿用 targetBytes */
+  pasteLimitBytes?: number;
   /** 文件名中是否清除体积参数 */
   stripParams: boolean;
 }
@@ -116,6 +119,7 @@ export async function processImage(
     targetBytes: options.targetBytes,
     convertPngToJpeg: options.convertPngToJpeg,
     halveAboveBytes: options.halveAboveBytes,
+    pasteLimitBytes: options.pasteLimitBytes,
   });
 
   const outputBase = options.stripParams ? stripSizeParam(file.name) : file.name;
@@ -142,7 +146,8 @@ export async function processImage(
     id: nextJobId(),
     bitmap,
     action: plan.action,
-    targetBytes: options.targetBytes,
+    // 减半模式下这里已被改写成贴入上限，worker 据此继续等比缩放
+    targetBytes: plan.effectiveTargetBytes,
     mimeType: plan.mimeType,
     halveDimensions: plan.halveDimensions,
   });

@@ -9,8 +9,17 @@ export interface CompressPlanInput {
   bytes: number;
   targetBytes: number;
   convertPngToJpeg: boolean;
-  /** 超过该体积时尺寸减半（0 表示关闭） */
+  /**
+   * 超大图的减半阈值（0 表示关闭）。
+   * 原图超过它就减半分辨力，并把目标体积改写成 pasteLimitBytes，
+   * 不再受输入框目标约束 —— 这类图本来就不该按 300KB 压。
+   */
   halveAboveBytes: number;
+  /**
+   * 减半模式下强制贴入的体积上限。
+   * 减半后若仍超它，worker 会继续等比缩放到不超。
+   */
+  pasteLimitBytes?: number;
 }
 
 export interface CompressPlan {
@@ -21,6 +30,11 @@ export interface CompressPlan {
   extension: '.jpg' | '.webp' | '.png';
   /** 是否需要把尺寸减半再编码 */
   halveDimensions: boolean;
+  /**
+   * 实际生效的目标字节数。
+   * 超大图减半模式下是 pasteLimitBytes，否则原样透传 targetBytes。
+   */
+  effectiveTargetBytes: number;
   /** 因体积已达标而跳过 */
   reason?: string;
 }
@@ -37,6 +51,24 @@ export function planCompression(input: CompressPlanInput): CompressPlan {
   const baseMime: CompressPlan['mimeType'] = wantsJpeg ? 'image/jpeg' : isPng ? 'image/png' : isWebp ? 'image/webp' : 'image/jpeg';
   const baseExt: CompressPlan['extension'] = wantsJpeg ? '.jpg' : isPng ? '.png' : isWebp ? '.webp' : '.jpg';
 
+  /*
+   * 超大图先判，且优先于「已达标就跳过」：
+   * 一张 80MB 的 PNG 若不转换格式，bytes > targetBytes 本来也不会跳过；
+   * 但一张 25MB 的 PNG 若 targetBytes 是 30MB，会被判定已达标而跳过 ——
+   * 可它偏偏超过 20MB 贴入上限，所以必须在这里拦下来。
+   */
+  const halve = input.halveAboveBytes > 0 && input.bytes > input.halveAboveBytes;
+  if (halve) {
+    return {
+      action: wantsJpeg ? 'convert' : 'compress',
+      mimeType: baseMime,
+      extension: baseExt,
+      halveDimensions: true,
+      // 超大图忽略输入框目标，只保证能贴得进去
+      effectiveTargetBytes: input.pasteLimitBytes ?? input.targetBytes,
+    };
+  }
+
   // PNG 已达标但开启了「PNG 转 JPG」时不能跳过：
   // 用户要的是格式转换，体积是否达标与它无关。
   if (input.bytes <= input.targetBytes && !wantsJpeg) {
@@ -45,17 +77,17 @@ export function planCompression(input: CompressPlanInput): CompressPlan {
       mimeType: baseMime,
       extension: baseExt,
       halveDimensions: false,
+      effectiveTargetBytes: input.targetBytes,
       reason: 'already-below-target',
     };
   }
-
-  const halve = input.halveAboveBytes > 0 && input.bytes > input.halveAboveBytes;
 
   return {
     action: wantsJpeg ? 'convert' : 'compress',
     mimeType: baseMime,
     extension: baseExt,
-    halveDimensions: halve,
+    halveDimensions: false,
+    effectiveTargetBytes: input.targetBytes,
   };
 }
 

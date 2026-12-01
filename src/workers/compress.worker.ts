@@ -4,7 +4,14 @@
  * 使用 OffscreenCanvas，全程离开主线程。
  */
 
-import { guessInitialQuality, searchLargestUnderTarget, searchPngScale, scaledSize } from '../core/image/qualitySearch';
+import {
+  guessInitialQuality,
+  isUndershoot,
+  searchHigherQuality,
+  searchLargestUnderTarget,
+  searchPngScale,
+  scaledSize,
+} from '../core/image/qualitySearch';
 import type { CompressAction } from '../core/image/compressPlan';
 
 export interface CompressRequest {
@@ -108,6 +115,20 @@ async function compress(request: CompressRequest): Promise<CompressSuccess> {
     );
     quality = result.value;
     blob = await encode(canvas, mimeType, quality);
+  } else if (isUndershoot(blob.size, targetBytes)) {
+    /*
+     * 起始质量就达标，但离目标还很远 —— 说明这张图比估算的更好压。
+     * 原逻辑到这里就收工，实测有图只用到目标体积的 31%（900KB 目标压出 279KB）。
+     * 这里往回补探，把预算用掉：先试 1.0，超了再在 [初始, 1.0] 之间二分。
+     */
+    const boosted = await searchHigherQuality(targetBytes, quality, async (candidateQuality) => {
+      const probeBlob = await encode(canvas, mimeType, candidateQuality);
+      return probeBlob.size;
+    });
+    if (boosted.value > quality) {
+      quality = boosted.value;
+      blob = await encode(canvas, mimeType, quality);
+    }
   }
 
   return { id: request.id, ok: true, blob, width, height, quality, scale: 1 };
