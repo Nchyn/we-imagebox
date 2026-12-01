@@ -28,7 +28,7 @@ import {
 
 import type { ToolPageProps } from '../types';
 import { formatBytes } from '../../core/format';
-import { EmptyState, Notice, SettingsCard, SettingsRow } from '../../components/ui';
+import { EmptyState, Notice, NumberField, SettingsCard, SettingsRow } from '../../components/ui';
 import {
   loadProcessingDefaults,
   loadStitchBackground,
@@ -480,12 +480,13 @@ export default function ImageStitcherPage({ setStatus, registerCommands, onNotif
         </Field>
         {mode === 'grid' && (
           <Field label="列数">
-            <Input
-              type="number"
+            <NumberField
               min={1}
               max={10}
-              value={String(columns)}
-              onChange={(_, data) => changeColumns(Number(data.value))}
+              value={columns}
+              defaultValue={3}
+              ariaLabel="列数"
+              onCommit={(next) => changeColumns(next)}
             />
           </Field>
         )}

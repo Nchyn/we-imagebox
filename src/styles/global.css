@@ -137,3 +137,36 @@ body {
   white-space: nowrap;
   border: 0;
 }
+
+/* ── 数值输入框 ───────────────────────────────────────────── */
+
+/*
+ * 去掉上下微调三角。Fluent 的 Input 在 WebKit/Blink 下会渲染 spinner，
+ * 它既占位又容易误触，长按还会连续改值。Firefox 用 -moz-appearance。
+ */
+input[type='number']::-webkit-outer-spin-button,
+input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+
+input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+/* 数值框删空时的提示态：描红 + 红色占位文字 */
+.tb-number--empty input {
+  border-color: var(--colorPaletteRedBorder1, #d13438) !important;
+}
+
+.tb-number--empty input::placeholder {
+  color: var(--colorPaletteRedForeground1, #d13438);
+  opacity: 1;
+}
+
+.tb-number--empty input:focus {
+  outline: 2px solid var(--colorPaletteRedBorder1, #d13438);
+  outline-offset: -1px;
+}

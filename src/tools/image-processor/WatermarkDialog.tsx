@@ -12,6 +12,8 @@ import {
 } from '@fluentui/react-components';
 import { ImageRegular, TextFontSizeRegular } from '@fluentui/react-icons';
 
+import { NumberField } from '../../components/ui';
+
 import {
   drawWatermarks,
   handlePositions,
@@ -696,10 +698,11 @@ export function WatermarkDialog({ open, initial, initialKind = 'text', sampleIma
                 <div className="ip-wm-fieldrow">
                   <label className="ip-field" style={{ width: 110 }}>
                     <span className="ip-field__label">字体大小</span>
-                    <Input
-                      type="number"
-                      value={String(draft.fontSize)}
-                      onChange={(_, data) => patch({ fontSize: Number(data.value) || 48 })}
+                    <NumberField
+                      value={draft.fontSize}
+                      defaultValue={48}
+                      ariaLabel="字体大小"
+                      onCommit={(next) => patch({ fontSize: next })}
                     />
                   </label>
                   <label className="ip-field" style={{ width: 110 }}>
@@ -774,11 +777,12 @@ export function WatermarkDialog({ open, initial, initialKind = 'text', sampleIma
               {draft.mode === 'repeat' && (
                 <label className="ip-field" style={{ width: 160 }}>
                   <span className="ip-field__label">平铺间距（px）</span>
-                  <Input
-                    type="number"
+                  <NumberField
                     min={8}
-                    value={String(draft.repeatGap)}
-                    onChange={(_, data) => patch({ repeatGap: Number(data.value) || 40 })}
+                    value={draft.repeatGap}
+                    defaultValue={40}
+                    ariaLabel="平铺间距"
+                    onCommit={(next) => patch({ repeatGap: next })}
                   />
                 </label>
               )}
@@ -808,12 +812,13 @@ export function WatermarkDialog({ open, initial, initialKind = 'text', sampleIma
                 </label>
                 <label className="ip-field" style={{ width: 130 }}>
                   <span className="ip-field__label">旋转（度）</span>
-                  <Input
-                    type="number"
+                  <NumberField
                     min={-180}
                     max={180}
-                    value={String(draft.rotation)}
-                    onChange={(_, data) => patch({ rotation: Number(data.value) || 0 })}
+                    value={draft.rotation}
+                    defaultValue={0}
+                    ariaLabel="旋转角度"
+                    onCommit={(next) => patch({ rotation: next })}
                   />
                 </label>
               </div>

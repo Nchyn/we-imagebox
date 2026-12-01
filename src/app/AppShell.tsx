@@ -291,12 +291,24 @@ export function AppShell() {
               <Tooltip
                 content={
                   bridge.state === 'online'
-                    ? `本地服务已连接 · ${bridge.connection?.baseUrl}`
-                    : '本地剪贴板服务未检测到（可选）'
+                    ? `本地服务已连接 · ${bridge.connection?.baseUrl} · 点击重新检测`
+                    : '本地剪贴板服务未检测到（可选）· 点击重新检测'
                 }
                 relationship="description"
               >
-                <span className="tb-statusbar__right" tabIndex={0}>
+                <span
+                  className="tb-statusbar__right tb-statusbar__probe"
+                  tabIndex={0}
+                  role="button"
+                  aria-label="重新检测本地服务"
+                  onClick={() => void bridge.refresh()}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      void bridge.refresh();
+                    }
+                  }}
+                >
                   <span
                     className="tb-bridge-dot"
                     data-state={

@@ -525,3 +525,22 @@
   border: none;
   margin: 4px 0;
 }
+
+/* 状态栏「本地服务」：点击触发一次重新探测 */
+.tb-statusbar__probe {
+  gap: 6px;
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  transition: background 120ms ease;
+}
+
+.tb-statusbar__probe:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.tb-statusbar__probe:focus-visible {
+  outline: 2px solid var(--colorStrokeFocus2);
+  outline-offset: 1px;
+}

@@ -8,7 +8,6 @@ import {
   DialogContent,
   DialogSurface,
   DialogTitle,
-  Input,
   SearchBox,
   Select,
   Spinner,
@@ -29,7 +28,7 @@ import {
 } from '@fluentui/react-icons';
 
 import type { ToolPageProps } from '../types';
-import { Badge, DropZone, EmptyState, Notice, ProgressBar, SettingsCard, SettingsRow } from '../../components/ui';
+import { Badge, DropZone, EmptyState, Notice, NumberField, ProgressBar, SettingsCard, SettingsRow } from '../../components/ui';
 import {
   clockForFile,
   formatBytes,
@@ -37,6 +36,7 @@ import {
   formatPercent,
 } from '../../core/format';
 import {
+  DEFAULT_COMPRESS_PREFERENCES,
   loadCompressPreferences,
   saveCompressPreferences,
 } from '../../core/settings';
@@ -124,6 +124,13 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
   const [mode, setMode] = useState<TargetMode>(prefs.mode);
   const [manualKb, setManualKb] = useState(prefs.manualKb);
   const [fallbackKb, setFallbackKb] = useState(prefs.fallbackKb);
+  /**
+   * 目标体积输入框被删空时为 true。空着期间目标体积沿用最近一次有效值，
+   * 界面数值保持空白（NumberField 自己维护草稿），不做任何回填。
+   */
+  const [targetKbEmpty, setTargetKbEmpty] = useState(false);
+  /** 用于在目标体积为空时把焦点移回输入框 */
+  const targetKbWrapRef = useRef<HTMLDivElement | null>(null);
   const [useResolutionTable, setUseResolutionTable] = useState(prefs.useResolutionTable);
   /**
    * 记录「分辨率自动匹配」是否是被切到手动模式时自动关闭的。
@@ -484,6 +491,15 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
         return;
       }
 
+      // 目标体积还空着就先别压：聚焦回去并提示，避免按隐形兜底值压出错的结果
+      if (targetKbEmpty) {
+        const input = targetKbWrapRef.current?.querySelector('input');
+        input?.focus();
+        setStatus('请先填写目标大小');
+        onNotify('请先填写目标大小', 'warning');
+        return;
+      }
+
       // 新批次接管：旧批次的 worker 会因 cancelRef 与批次号双重保护而失效
       cancelRef.current = false;
       const batchId = batchIdRef.current;
@@ -610,7 +626,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
         await exportZipRef.current(finished, { silent: finished.length === 0 });
       }
     },
-    [convertPngToJpeg, halveLarge, stripParams, onNotify],
+    [convertPngToJpeg, halveLarge, stripParams, onNotify, targetKbEmpty, setStatus],
   );
 
   const resultRefs = useRef(new Map<string, Blob>());
@@ -1039,24 +1055,29 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
           />
         </SettingsRow>
         <SettingsRow label="未识别到则压缩至">
-          <Input
-            type="number"
-            min={10}
-            max={20000}
-            value={String(mode === 'manual' ? manualKb : fallbackKb)}
-            contentAfter={<span>KB</span>}
-            onChange={(_, data) => {
-              const next = Math.max(10, Number(data.value) || 10);
-              if (mode === 'manual') {
-                setManualKb(next);
-                saveCompressPreferences({ manualKb: next });
-              } else {
-                setFallbackKb(next);
-                saveCompressPreferences({ fallbackKb: next });
-              }
-            }}
-            style={{ width: 139 }}
-          />
+          <div ref={targetKbWrapRef} style={{ display: 'contents' }}>
+            <NumberField
+              min={10}
+              max={20000}
+              value={mode === 'manual' ? manualKb : fallbackKb}
+              defaultValue={DEFAULT_COMPRESS_PREFERENCES.fallbackKb}
+              placeholder="请输入大小"
+              invalidHint="目标大小不能为空"
+              ariaLabel="未识别到则压缩至（KB）"
+              contentAfter={<span>KB</span>}
+              width={139}
+              onEmptyChange={setTargetKbEmpty}
+              onCommit={(next) => {
+                if (mode === 'manual') {
+                  setManualKb(next);
+                  saveCompressPreferences({ manualKb: next });
+                } else {
+                  setFallbackKb(next);
+                  saveCompressPreferences({ fallbackKb: next });
+                }
+              }}
+            />
+          </div>
         </SettingsRow>
       </SettingsCard>
 

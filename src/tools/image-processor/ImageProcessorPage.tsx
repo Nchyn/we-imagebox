@@ -24,7 +24,7 @@ import {
 } from '@fluentui/react-icons';
 
 import type { ToolPageProps } from '../types';
-import { Badge, DropZone } from '../../components/ui';
+import { Badge, DropZone, NumberField } from '../../components/ui';
 import { formatBytes, formatPercent } from '../../core/format';
 import {
   hasTrim,
@@ -1056,12 +1056,13 @@ export default function ImageProcessorPage({ setStatus, registerCommands, onNoti
                 {prefs.fixedSize ? (
                   <label className="ip-field" style={{ width: 150 }}>
                     <span className="ip-field__label">目标体积（KB）</span>
-                    <Input
-                      type="number"
+                    <NumberField
                       min={10}
                       max={50000}
-                      value={String(prefs.targetKb)}
-                      onChange={(_, data) => updatePrefs({ targetKb: Number(data.value) || 300 })}
+                      value={prefs.targetKb}
+                      defaultValue={300}
+                      ariaLabel="目标体积（KB）"
+                      onCommit={(next) => updatePrefs({ targetKb: next })}
                     />
                   </label>
                 ) : (
@@ -1200,14 +1201,14 @@ export default function ImageProcessorPage({ setStatus, registerCommands, onNoti
                       {key === 'top' ? '上' : key === 'bottom' ? '下' : key === 'left' ? '左' : '右'}
                     </span>
                     <div className="ip-number">
-                      <Input
-                        type="number"
+                      <NumberField
                         min={0}
                         max={prefs.trim.ratio ? 100 : 16000}
-                        step={prefs.trim.ratio ? 1 : 10}
-                        value={String(prefs.trim[key])}
-                        onChange={(_, data) =>
-                          updatePrefs({ trim: { ...prefs.trim, [key]: Number(data.value) || 0 } })
+                        value={prefs.trim[key]}
+                        defaultValue={0}
+                        ariaLabel={`裁剪${key === 'top' ? '上' : key === 'bottom' ? '下' : key === 'left' ? '左' : '右'}`}
+                        onCommit={(next) =>
+                          updatePrefs({ trim: { ...prefs.trim, [key]: next } })
                         }
                       />
                       <span className="ip-number__unit">{prefs.trim.ratio ? '%' : 'px'}</span>
@@ -1313,19 +1314,19 @@ export default function ImageProcessorPage({ setStatus, registerCommands, onNoti
                   <label className="ip-inline-num">
                     <span className="ip-inline-num__label">起始序号</span>
                     <div className="ip-number" style={{ width: 84 }}>
-                      <Input
-                        type="number"
+                      <NumberField
                         min={0}
-                        value={String(prefs.rename.startNumber)}
-                        onChange={(_, data) =>
+                        value={prefs.rename.startNumber}
+                        defaultValue={1}
+                        ariaLabel="顺序起始"
+                        onCommit={(next) =>
                           updatePrefs({
                             rename: {
                               ...prefsRef.current.rename,
-                              startNumber: Number(data.value) || 1,
+                              startNumber: next,
                             },
                           })
                         }
-                        aria-label="顺序起始"
                       />
                     </div>
                   </label>
