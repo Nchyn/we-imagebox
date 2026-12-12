@@ -24,6 +24,34 @@ export default function ImageEditorPage({ setStatus }: ToolPageProps) {
     setStatus(loaded ? '在线 PS · 就绪' : '在线 PS · 正在加载内核…');
   }, [loaded, setStatus]);
 
+  /**
+   * 遮罩的消失条件不能只靠 iframe 的 onLoad。
+   *
+   * 壳页里有一堆 prefetch/preload 指向数十个 chunk，外层 load 事件要等它们全部
+   * 完成，实测 30 秒都不触发，遮罩就一直盖着。这里改为同源轮询：内核 iframe
+   * 里出现 Photopea 的根节点 .flexrow.app 就算就绪。另设 60 秒兜底强制放行，
+   * 避免网络异常时永远卡在遮罩上。
+   */
+  useEffect(() => {
+    if (loaded) return;
+    const started = Date.now();
+    const timer = setInterval(() => {
+      const frame = frameRef.current;
+      let ready = false;
+      try {
+        const shell = frame?.contentDocument;
+        const kernel = shell?.querySelector<HTMLIFrameElement>('#ps-iframe');
+        ready = Boolean(kernel?.contentDocument?.querySelector('.flexrow.app'));
+      } catch {
+        // 跨域时读不到 —— 交给兜底
+      }
+      if (ready || Date.now() - started > 60_000) {
+        setLoaded(true);
+      }
+    }, 800);
+    return () => clearInterval(timer);
+  }, [loaded]);
+
   return (
     <div className="ie-wrap">
       {!loaded && (

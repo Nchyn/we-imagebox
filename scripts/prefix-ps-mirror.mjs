@@ -49,6 +49,26 @@ function rewrite(text) {
   return out;
 }
 
+/**
+ * 给壳页注入隐藏样式。
+ *
+ * 只在 ps.html 上调用。之前把它放在通用 rewrite() 里，靠 `includes('</head>')`
+ * 判断，结果 pp.js 里生成弹窗的模板字符串 `"<html>\n<head>…</head>"` 也被
+ * 命中，补丁被塞进 JS 字符串内部，Photopea 内核直接崩掉、页面白屏。
+ */
+function patchShell(html) {
+  if (html.includes('工具箱嵌入补丁')) return html;
+  return html.replace(
+    '</head>',
+    `<style>
+/* 工具箱嵌入补丁：去掉稿定壳页自带的顶部标题栏与底部备案栏。
+   两者分别高 64px / 32px，隐藏后 iframe 自动占满整个容器。 */
+.main__nav{display:none!important}
+.footer{display:none!important}
+</style></head>`,
+  );
+}
+
 let scanned = 0;
 let changed = 0;
 const touched = [];
@@ -64,7 +84,9 @@ function walk(dir) {
     if (!TEXT_EXT.test(name)) continue;
     scanned += 1;
     const before = fs.readFileSync(full, 'utf8');
-    const after = rewrite(before);
+    let after = rewrite(before);
+    // 只给壳页注入隐藏样式，别碰 JS/CSS（否则会改坏 pp.js 里的模板字符串）
+    if (name === 'ps.html') after = patchShell(after);
     if (after !== before) {
       fs.writeFileSync(full, after);
       changed += 1;
