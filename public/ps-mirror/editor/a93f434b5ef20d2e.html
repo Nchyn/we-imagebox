@@ -111,7 +111,10 @@
         <style type="text/css">
             .storageset > div:first-child { visibility: hidden;}
         </style>
-	</head>
+	<style>
+/* 内核去标补丁：隐藏欢迎页的两张标题图（大标题 + 副标题），保留拖放区。 */
+div:has(> .dragger-box) > img{display:none!important}
+</style></head>
 	
 	<body class="theme0">		
 

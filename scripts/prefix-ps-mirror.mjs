@@ -69,6 +69,28 @@ function patchShell(html) {
   );
 }
 
+/**
+ * 给 Photopea 内核页注入欢迎页去标样式。
+ *
+ * 欢迎页的「稿定 | 在线 PS」大标题与「稿定设计与Photopea联合提供」副标题
+ * 不是文字，而是两张 base64 内联 SVG（600×184 与 600×95），由 Photopea
+ * 自己的 JS 动态插入。它们和无标题时的拖放区共处一个容器，所以用
+ * `div:has(> .dragger-box) > img` 精确命中：只挑「直接子代里有拖放区的那个
+ * div」下面的 img，不会误伤工具栏图标。
+ *
+ * 该容器只在欢迎页出现，打开文件后就没有，选择器天然不会作用于编辑器界面。
+ */
+function patchKernel(html) {
+  if (html.includes('内核去标补丁')) return html;
+  return html.replace(
+    '</head>',
+    `<style>
+/* 内核去标补丁：隐藏欢迎页的两张标题图（大标题 + 副标题），保留拖放区。 */
+div:has(> .dragger-box) > img{display:none!important}
+</style></head>`,
+  );
+}
+
 let scanned = 0;
 let changed = 0;
 const touched = [];
@@ -85,8 +107,9 @@ function walk(dir) {
     scanned += 1;
     const before = fs.readFileSync(full, 'utf8');
     let after = rewrite(before);
-    // 只给壳页注入隐藏样式，别碰 JS/CSS（否则会改坏 pp.js 里的模板字符串）
+    // 只给这两个 HTML 注入样式，别碰 JS/CSS（否则会改坏 pp.js 里的模板字符串）
     if (name === 'ps.html') after = patchShell(after);
+    if (name === 'a93f434b5ef20d2e.html') after = patchKernel(after);
     if (after !== before) {
       fs.writeFileSync(full, after);
       changed += 1;
