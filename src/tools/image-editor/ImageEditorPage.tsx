@@ -14,7 +14,13 @@ import type { ToolPageProps } from '../types';
 // 1) 绝对路径——工具箱是 hash 路由（/#/tool/image-editor），相对路径会落到 SPA 首页。
 // 2) 必须带 .html 扩展名——Vite dev server 的 SPA fallback 会把无扩展名路径
 //    /ps-mirror/editor/ps 回退成工具首页，只有 /ps-mirror/editor/ps.html 才是镜像壳页。
-const EDITOR_URL = '/ps-mirror/editor/ps.html#/';
+//
+// 第三个关键点：查询参数。
+// EdgeOne 给静态资源发的是 `Cache-Control: public, max-age=31536000`（一年），
+// 改完镜像内容后浏览器与 CDN 都会继续用旧副本，表现为「代码已更新但页面没变」。
+// 这里带一个构建期常量作为版本，发版后 URL 变化，强制取新的。
+const MIRROR_VERSION = import.meta.env.VITE_BUILD_ID ?? 'dev';
+const EDITOR_URL = `/ps-mirror/editor/ps.html?v=${MIRROR_VERSION}#/`;
 
 export default function ImageEditorPage({ setStatus }: ToolPageProps) {
   const [loaded, setLoaded] = useState(false);

@@ -39,6 +39,15 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: './',
+    /**
+     * 构建期版本号，用于给镜像 URL 加 cache-bust 参数。
+     * EdgeOne 对静态资源发一年期缓存，镜像内容更新后浏览器仍用旧副本。
+     */
+    define: {
+      'import.meta.env.VITE_BUILD_ID': JSON.stringify(
+        process.env.GITHUB_SHA?.slice(0, 8) ?? String(Date.now()),
+      ),
+    },
     plugins: single
       ? [react(), viteSingleFile({ removeViteModuleLoader: true }), copyFaviconsOnly()]
       : [react()],
