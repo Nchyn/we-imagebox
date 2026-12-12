@@ -24,6 +24,12 @@ const PREFIXES = ['/editor', '/fe-assets', '/st-gdx.dancf.com', '/packages'];
 /** 文本里出现这些前缀时才处理，减少无谓写盘 */
 const TEXT_EXT = /\.(html|js|mjs|css|json)$/;
 
+/**
+ * 构建标识，用于给壳页里的内核 iframe URL 加 cache-bust 参数。
+ * 与 vite.config 注入的 VITE_BUILD_ID 取同一来源，保证一次构建内一致。
+ */
+const BUILD_ID = process.env.GITHUB_SHA?.slice(0, 8) ?? String(Date.now());
+
 function rewrite(text) {
   let out = text;
   for (const prefix of PREFIXES) {
@@ -44,6 +50,20 @@ function rewrite(text) {
   out = out.replace(
     /(\/ps-mirror\/editor\/a93f434b5ef20d2e)(?!\.html)/g,
     '$1.html',
+  );
+
+  /*
+   * 内核页的 URL 由壳页 JS 拼出来，不带版本。EdgeOne 给它发一年期缓存，
+   * 只换壳页版本号不够 —— 内核页仍会命中旧副本（实测：壳页已更新，
+   * kernelHasMarker 仍为 false）。
+   *
+   * 这里给拼接处插入 ?v=<buildId>。壳页里那行的形态是：
+   *   i="".concat("/ps-mirror/editor/a93f…html").concat(s)
+   * 其中 s 是以 # 开头的 hash。把 query 塞进第一段字符串末尾即可。
+   */
+  out = out.replace(
+    /"\/ps-mirror\/editor\/a93f434b5ef20d2e\.html"/g,
+    `"/ps-mirror/editor/a93f434b5ef20d2e.html?v=${BUILD_ID}"`,
   );
 
   return out;
