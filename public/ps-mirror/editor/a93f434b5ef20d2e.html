@@ -1,0 +1,155 @@
+<!DOCTYPE html> 
+
+<html lang="zh-CN">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, minimum-scale=1.0, maximum-scale=5.0, initial-scale=1.0" />
+		<meta name="theme-color" content="#474747">
+		
+        <title>稿定设计PS</title>
+		<link rel="stylesheet" href="/ps-mirror/editor/editor-ps/prod/Xr7ZcrS558PkNckF/style/all.css" />
+		<style>		
+			body, button, input, textarea, select {  font-family: "Open Sans", "Segoe UI",  sans-serif;  }
+			body, input, select, button {  font-size: 13px;  }
+			
+			body {  background-image: radial-gradient(rgb(40,40,50), rgb(10, 0, 10));  }
+			#cap { 
+				font-size:1.2em;
+				padding:0 2% 1em 2%; 
+				color:#e6e6e6;
+			}
+			#cap a { color:inherit;  font-weight:bold;  }
+			#cap p { margin-bottom:1.5em;  line-height:1.5em;  }
+			#cap button {  color:white;  background-color:rgba(0,0,0,0.15);  border:2px solid #3482f6; cursor:pointer; font-size:1.3em; padding:0.4em 1em 0.5em 1em;  border-radius:500px;  display:block;  margin:30px auto;  transition: box-shadow .3s;  }
+			#cap button:hover {  box-shadow: 0 0 30px #3482f6;  }
+			#cap h1 { text-align:center;  font-size: 4em;  margin:0.5em 0 0 0;  }
+			
+			#mid {  max-width:1100px;  margin:0px auto;  }
+			#bar {  padding:0.4em 0;  line-height:2.5em;  }
+			#bar a {  text-decoration:none;  font-weight:normal;  margin:0 10px;  bottom:4px;  position:relative;  }
+			
+			
+			
+			.pair {  display:flex;  margin:3em 0;  }
+			.pair div {  width:50%;  }
+			.pair h2 {  margin:0;  }
+			
+			@media (max-width: 600px) {
+			.pair {  display:block;  margin:3em 1em;  }
+			.pair div {  width:100%;  }
+			}
+			
+			.pair p {  margin: 0.2em 0;  opacity:0.6;  }
+			.pair div {padding: 1em 0;}
+
+			#confirm {
+				display: none;
+				position: fixed;
+				top: 0;
+				left: 0;
+				z-index: 99;
+				width: 100%;
+				height: 100%;
+				background-color: rgba(0, 0, 0, 0.5);
+			}
+			#confirm-content {
+				position: absolute;
+				top: 50%;
+				left: 50%;
+				width: 400px;
+				padding: 0 24px;
+				font-size: var(--modal-header-font-size, 16px);
+				color: var(--modal-color, rgba(255, 255, 255, 0.80));
+				transform: translate(-50%, -50%);
+				border-radius: 12px;
+				background: var(--modal-background-color, #212324);
+			}
+			.confirm-content-title {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				padding: 17px 0;
+				font-weight: 600;
+			}
+			.confirm-content-title .icon-close {
+				cursor: pointer;
+			}
+
+			.confirm-content-content {
+				padding: 16px 0;
+			}
+			.confirm-content-button {
+				display: flex;
+				align-items: center;
+				justify-content: flex-end;
+				padding: 16px 0;
+			}
+			.confirm-content-button button {
+				width: 88px;
+				height: 40px;
+				margin-left: 8px;
+				color: var(--button-color-secondary-regular, rgba(255, 255, 255, 0.80));
+				text-align: center;
+				font-family: var(--font-family-body, "PingFang SC");
+				font-size: var(--button-font-size-medium, 14px);
+				border-radius: var(--button-border-radius-medium, 8px);
+				font-weight: 500;
+				line-height: 22px; /* 157.143% */
+				background: var(--button-background-color-secondary-regular, rgba(255, 255, 255, 0.04));
+				cursor: pointer;
+			}
+			.confirm-content-button button:hover {
+				background: var(--button-background-color-secondary-hover, rgba(255, 255, 255, 0.08));
+			}
+			.confirm-content-button .button-primary {
+				background: var(--button-background-color-primary-regular, #2C60FF);
+			}
+			.confirm-content-button .button-primary:hover {
+				background: var(--button-background-color-primary-hover, #2254f4);
+			}
+        </style>
+        <style type="text/css">
+            .storageset > div:first-child { visibility: hidden;}
+        </style>
+	</head>
+	
+	<body class="theme0">		
+
+		<div id="confirm">
+			<div id="confirm-content">
+				<div class="confirm-content-title">
+					<span>温馨提示</span>
+					<svg class="icon-close" width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+						<path fill-rule="evenodd" clip-rule="evenodd" d="M12 13.0548L16.4452 17.5L17.5 16.4452L13.0548 12L17.5 7.55484L16.4452 6.5L12 10.9452L7.55484 6.5L6.5 7.55484L10.9452 12L6.5 16.4452L7.55484 17.5L12 13.0548Z" fill="white" fill-opacity="0.45"/>
+					</svg>
+				</div>
+				<div class="confirm-content-content">
+					<div>选择电脑文件</div>
+				</div>
+				<div class="confirm-content-button">
+					<button id="btn-confirm-cancel">取消</button>
+					<button id="btn-confirm-confirm" class="button-primary">确定</button>
+				</div>
+			</div>
+		</div>
+		<!---->
+        <div id="cap">
+
+		</div>
+		<!---->
+		
+        <script>
+			var cap = document.getElementById("cap"), added=false;
+			var href = window.location.href;
+			var ls = window.localStorage, ppp=null;  if(ls) {  ppp=ls.getItem("_ppp");  if(ppp) ppp=JSON.parse(ppp);  }  if(ppp==null) ppp={};
+		</script>
+        <script src="/ps-mirror/editor/editor-ps/prod/Xr7ZcrS558PkNckF/code/ext/ext.js?_=20250119"></script>	
+        <script src="/ps-mirror/editor/editor-ps/prod/Xr7ZcrS558PkNckF/code/dbs/DBS.js?_=20250119"></script>
+        <script>
+window.__GD_EXT_FORMATS_LOADER_URL__ = URL.createObjectURL(new Blob(["\u003c!DOCTYPE html>\n\u003chtml>\u003chead>\u003cbase href=\"/ps-mirror/editor/editor-ps/prod/Xr7ZcrS558PkNckF/code/ext_formats/\">\u003cmeta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\">\n  \u003ctitle>JXL test\u003c/title>\n\u003c/head>\n\u003cbody onload=\"go()\">\n\n\u003cscript type=\"module\">\n\t//import init, { decode_jxl_to_rgba8, decode_jxl_to_rgba16, get_jxl_info } from \"./jxl_wasm.js\";\n\t\n\t//window._JXL = {init:init, decode_jxl_to_rgba8:decode_jxl_to_rgba8, decode_jxl_to_rgba16:decode_jxl_to_rgba16, get_jxl_info:get_jxl_info};\n\timport init, { decode_jxl } from \"./jxl_wasm.js\";\n\twindow._JXL = {init:init, decode_jxl:decode_jxl};\n\u003c/script>\n\n\u003cscript type=\"text/javascript\">\nwindow.addEventListener(\"message\", message => processMessage(message.data));\nfunction go()\n{\n  window.parent.postMessage({\"subject\" : \"rdy\"});\n}\nfunction processMessage(msg)\n{\n  //TODO check origin of message\n  if(msg[\"subject\"] == \"open\")\n  {\n    openFile(msg[\"body\"]);\n  }\n  else if(msg[\"subject\"] == \"save\")\n  {\n    saveFile(msg[\"body\"],msg[\"prms\"]);\n  }\n}\n\nasync function openFile(blob)\n{\n  var image = await blob[\"arrayBuffer\"]();\n  //check what file we got\n  var decoder = null, hdr = \"\";\n  var hdr8 = new Uint8Array(image.slice(0,64));\n  for (var i = 0; i \u003c  Math.min(64, hdr8.byteLength); i++) hdr += String.fromCharCode(hdr8[i]);  \n  if (hdr.length >= 12 && hdr.substr(0,3) == \"\\0\\0\\0\" && hdr.charCodeAt(3) \u003c 64 && hdr.charCodeAt(3) % 4 == 0 && hdr.substr(4,4) == \"ftyp\")\n  {\n    var isheic = false, heiclist = [\"heic\",\"heim\",\"heis\",\"heix\",\"hevc\",\"hevm\",\"hevs\"];\n    for (var i = 0; i \u003c hdr.charCodeAt(3) / 4; i++)\n    {\n      if ((i == 2 || i > 3) && heiclist.indexOf(hdr.substr(4*i,4)) >= 0)\n      { \n        isheic = true;\n      }\n    }\n    if (isheic)\n    {      \n      var libheif2;\n      var loadHeicImage = async function()\n      {\n        var bAB = await blob.arrayBuffer();\n        var bU8 = new Uint8Array(bAB);\n        var decoder = new libheif2.HeifDecoder();\n        var data = decoder.decode(bU8);\n        var result = [];\n        for(var i = 0; i\u003cdata.length; ++i)\n        {\n          var img = data[0];\n          var width = img.get_width();\n          var height = img.get_height();\n          var image = await new Promise((resolve, reject) => {\n            img.display({ data: new Uint8ClampedArray(width*height*4), width, height }, (displayData) => {\n              if (!displayData) {\n                return reject(new Error('HEIF processing error'));\n              }\n              resolve(displayData);\n            });\n          });\n          var imgd = new ImageData(image.data, width, height)\n          result.push(imgd);\n        }\n        //var t1 = Date.now();\n        //console.log(\"Time taken \",t1-t0,\" ms.\")\n        if(result.length>1)\n        {\n          //heic contained more than one image\n          window.parent.postMessage({\"subject\" : \"imgm\", \"body\" : result});\n        }\n        else\n        {\n          //one image in heic\n          window.parent.postMessage({\"subject\" : \"img\", \"body\" : result[0]});\n        }        \n      }\n\n      var loadLibheifWasm = async function() {\n          fetch('libheif.wasm')\n            .then((res) => res.arrayBuffer())\n            .then((wasmBinary) => {\n                libheif2 = libheif({ wasmBinary: wasmBinary });\n                loadHeicImage();\n         })         \n      }\n\n      if (typeof libheif2 == \"undefined\")\n      {\n        //var t0 = Date.now();\n        loadScript(\"libheif.js\", loadLibheifWasm);\n      }      \n      else loadHeicImage();\n    }\n    else\n    {\n      console.log(\"Invalid image.\");\n    }\n  } \n  else if (image.byteLength > 0)\n  {\n\t//*\n\tvar wasm = await window._JXL.init(); // Needs to be done once\n\t\n\tvar img = new Uint8Array(image);\n\tvar time = Date.now();\n\t//var info = window._JXL.get_jxl_info(img);   \n\t//var ob = info.bit_depth==8 ? window._JXL.decode_jxl_to_rgba8(img) : window._JXL.decode_jxl_to_rgba16(img);\n\tvar buf = window._JXL.decode_jxl(img);  //console.log(buf, buf.width);\n\tconsole.log(Date.now()-time);\n\tvar raw = wasm.memory.buffer.slice(buf.ptr(), buf.ptr() + buf.byte_len());\n\tvar pixels = buf.bit_depth > 8 ? new Uint16Array(raw) : new Uint8Array(raw);\n\twindow.parent.postMessage({\"subject\" : \"img\", \"body\" : {width:buf.width, height:buf.height, data:pixels}});\n\t//*/\n\t/*\n    var loadJxlImage = function()\n    {\n      var decoder = jxl_dec;\n      if (decoder != null) decoder().then(async module => {\n        try {\n\t\t\tvar time = Date.now();\n          var imageData = module.decode(image);\n\t\t\tconsole.log(Date.now()-time);\n          window.parent.postMessage({\"subject\" : \"img\", \"body\" : imageData});\n        } catch(e) {\n          console.log(\"Error decoding JXL image \", e.message);        \n        }\n      })\n      .catch((e) => {\n          console.log(\"jxl_dec error: \", e.message);\n        });\n    }\n    if (typeof jxl_dec == \"undefined\") loadScript(\"jxl_dec.js\", loadJxlImage);\n    else loadJxlImage();\n\t//*/\n  }\n  else\n  {\n    console.log(\"Invalid image.\");\n  }\n}\n\nasync function saveFile(image,prms)\n{\n  var encoder = null;\n  var options = null;\n\n  var encodeImage = function(){\n    if(prms[\"fmt\"] == \"jxl\") encoder = jxl_enc;\n    else if(prms[\"fmt\"] == \"avif\") encoder = avif_enc;    \n    if (encoder != null) encoder().then(async module => {\n      try {\n          var result = module.encode(image.data, image.width, image.height, options);\n          window.parent.postMessage({\"subject\" : \"file\", \"body\" : result, \"fmt\" : prms[\"fmt\"]});\n      } catch(e) {\n          console.log(\"Error saving file.\",e.message);\n      }\n    })\n    .catch((e) => {\n        console.log(\"Save error: \", e.message);\n    });\n    else\n    {\n      console.log(\"Encoder loading failed.\");\n    }\n  }\n  //parse parameters and set up encoder\n  if(prms[\"fmt\"] == \"jxl\")\n  {\n    options = { effort: 10-prms[\"speed\"], quality: prms[\"quality\"], progressive: prms[\"progressive\"] == 1 ? true : false,\n      epf: -1, lossyPalette: false, decodingSpeedTier: 0, photonNoiseIso: 0, lossyModular: false };\n    if(prms[\"lossless\"] != null)\n    {\n      if(prms[\"lossless\"] == 1)\n      {\n        options[\"quality\"] = 100;\n      }\n    }\n    if (typeof jxl_enc == \"undefined\") loadScript(\"jxl_enc.js\", encodeImage);   \n\telse encodeImage();\n  }\n  else if(prms[\"fmt\"] == \"avif\")\n  {\n    options = { cqLevel: Math.round((100-prms[\"quality\"])*63/100), cqAlphaLevel: -1, denoiseLevel: 0, tileColsLog2: 0, tileRowsLog2: 0,\n      speed: prms[\"speed\"], subsample: prms[\"lossless\"] == 1 ? true : false || prms[\"nochroma\"] == 1 ? 3 : 1,  \n      chromaDeltaQ: false, sharpness: 0, tune: 0 };\n    //TODO: check that subsample is correct\n    if (typeof avif_enc == \"undefined\") loadScript(\"avif_enc.js\", encodeImage);   \n\telse encodeImage();\n  }\n  if(options == null)\n  {\n    console.log(\"Invalid format, must be jxl or avif.\")\n    return;\n  }  \n}\n\nfunction loadScript(src, fun)\n{\n  var script = document.createElement('script');\n  script.setAttribute('src', src);\n  script.setAttribute('async', '');\n  script.onload = function() { fun(); };\n  script.onerror = function() { console.log(\"Error: File '\"+script.src+\"' not found.\"); }\n  document.head.appendChild(script);\n}\n\u003c/script>\n\u003c/body>\u003c/html>"], { type: 'text/html' }));
+</script>
+        <script src="/ps-mirror/editor/editor-ps/prod/Xr7ZcrS558PkNckF/code/pp/pp.js?_=20250119"></script>	
+        <script src="/ps-mirror/editor/editor-ps/prod/Xr7ZcrS558PkNckF/code/init-launch.js?_=20251118"></script>	
+	</body>
+
+</html>

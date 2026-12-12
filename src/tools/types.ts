@@ -50,6 +50,11 @@ export interface ToolMeta {
   tags?: string[];
   load: () => Promise<{ default: ComponentType<ToolPageProps> }>;
   capabilities?: ToolCapabilities;
+  /**
+   * 沉浸模式：隐藏外壳的命令栏与状态栏，让工具内容占满整个主区。
+   * 适用于自带完整 UI 的工具（如在线 PS），左栏导航仍然保留。
+   */
+  immersive?: boolean;
 }
 
 /** 外壳传给工具页面的上下文。 */

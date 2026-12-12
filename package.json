@@ -5,10 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prepare:mirror": "node scripts/prefix-ps-mirror.mjs",
+    "prebuild": "node scripts/prefix-ps-mirror.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "prebuild:single": "node scripts/prefix-ps-mirror.mjs",
     "build:single": "tsc -b && vite build --mode single --outDir dist-single"
   },
   "dependencies": {
@@ -20,6 +23,7 @@
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.1.0",

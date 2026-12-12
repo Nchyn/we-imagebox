@@ -1926,3 +1926,76 @@ a.tb-media__placeholder:hover {
 .ip-chip--editable:hover .ip-chip__del { opacity: 1; }
 
 .ip-chip__del:hover { color: var(--colorPaletteRedForeground1); }
+
+/* ── 在线 PS（image-editor）：同源 iframe 撑满内容区 ───────────
+   .tb-content 是 overflow:hidden 的 flex 项，其子项必须有 min-height:0
+   才能突破内容高度撑满父级，否则 iframe 高度会塌陷为 0 或默认 150px。 */
+
+/* 沉浸模式：去掉命令栏与状态栏后，主区本身要能撑满 */
+.tb-main--immersive {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.tb-main--immersive > .tb-content {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* 编辑器需要全屏：抵消 .tb-content__inner 的内边距与外层滚动 */
+.tb-content__inner:has(> .ie-wrap) {
+  padding: 0;
+  max-width: none;
+  overflow: hidden;
+}
+
+.ie-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: #232323;
+}
+
+.ie-frame {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: none;
+  display: block;
+}
+
+.ie-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: var(--colorNeutralBackground1);
+  color: var(--colorNeutralForeground2);
+  font-size: var(--fontSizeBase300);
+}
+
+.ie-loading__spinner {
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--colorNeutralStroke2);
+  border-top-color: var(--colorBrandForeground1);
+  border-radius: 50%;
+  animation: ie-spin 700ms linear infinite;
+}
+
+@keyframes ie-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ie-loading__spinner { animation-duration: 2s; }
+}

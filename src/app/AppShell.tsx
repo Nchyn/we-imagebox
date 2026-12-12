@@ -110,6 +110,16 @@ export function AppShell() {
    */
   const [errorToast, setErrorToast] = useState<string | null>(null);
 
+  /**
+   * 非错误提示共用同一个 toastId。
+   *
+   * 批量操作会连续弹多条：连续粘贴 3 张图就是 3 条「已下载 ZIP」。
+   * 它们同时堆叠时，新的一条会把上面的往上挤，最新那条的位置一直在动，
+   * 看起来就像「闪一下就没了」。用固定 id 让新提示替换旧提示，
+   * 同一时刻只有一条，位置稳定。
+   */
+  const noticeToastId = `notice-${toasterId}`;
+
   const onNotify = useCallback(
     (message: string, intent: 'success' | 'error' | 'warning' | 'info' = 'info') => {
       if (intent === 'error') {
@@ -120,10 +130,10 @@ export function AppShell() {
         <Toast>
           <ToastTitle>{message}</ToastTitle>
         </Toast>,
-        { intent, timeout: 4000 },
+        { intent, timeout: 4000, toastId: noticeToastId },
       );
     },
-    [dispatchToast],
+    [dispatchToast, noticeToastId],
   );
 
   const handleNavigate = useCallback(
@@ -199,6 +209,9 @@ export function AppShell() {
 
   const { content: ToolContent, loading: toolLoading } = useToolContent(tool?.load);
 
+  /** 沉浸模式：工具自带完整 UI，隐藏外壳的命令栏与状态栏（左栏导航保留） */
+  const immersive = Boolean(tool?.immersive) && !toolLoading;
+
   return (
     <BridgeContext.Provider value={bridge}>
       <div className="tb-shell">
@@ -223,53 +236,55 @@ export function AppShell() {
           />
         </div>
 
-        <div className="tb-main">
-          <header className="tb-commandbar">
-            {isNarrow && (
-              <Button
-                appearance="subtle"
-                icon={<NavigationRegular />}
-                aria-label="打开导航"
-                onClick={() => setDrawerOpen(true)}
-              />
-            )}
-            <div className="tb-commandbar__heading">
-              <h1 className="tb-commandbar__title">
-                {tool?.title ?? '工具箱'}
-                {tool?.status === 'beta' && <BetaBadge />}
-              </h1>
-              <p className="tb-commandbar__subtitle">{tool?.subtitle ?? '请选择左侧的功能'}</p>
-            </div>
-            <div className="tb-commandbar__actions">
-              {secondary.map((command) => (
-                <CommandButton key={command.id} command={command} />
-              ))}
-              {primary.map((command) => (
-                <CommandButton key={command.id} command={command} />
-              ))}
-              {overflow.length > 0 && (
-                <Menu>
-                  <MenuTrigger disableButtonEnhancement>
-                    <Button appearance="subtle" icon={<MoreHorizontalRegular />} aria-label="更多操作" />
-                  </MenuTrigger>
-                  <MenuPopover>
-                    <MenuList>
-                      {overflow.map((command) => (
-                        <MenuItem
-                          key={command.id}
-                          icon={command.icon ? <command.icon /> : undefined}
-                          disabled={command.disabled}
-                          onClick={command.onClick}
-                        >
-                          {command.label}
-                        </MenuItem>
-                      ))}
-                    </MenuList>
-                  </MenuPopover>
-                </Menu>
+        <div className={immersive ? 'tb-main tb-main--immersive' : 'tb-main'}>
+          {!immersive && (
+            <header className="tb-commandbar">
+              {isNarrow && (
+                <Button
+                  appearance="subtle"
+                  icon={<NavigationRegular />}
+                  aria-label="打开导航"
+                  onClick={() => setDrawerOpen(true)}
+                />
               )}
-            </div>
-          </header>
+              <div className="tb-commandbar__heading">
+                <h1 className="tb-commandbar__title">
+                  {tool?.title ?? '工具箱'}
+                  {tool?.status === 'beta' && <BetaBadge />}
+                </h1>
+                <p className="tb-commandbar__subtitle">{tool?.subtitle ?? '请选择左侧的功能'}</p>
+              </div>
+              <div className="tb-commandbar__actions">
+                {secondary.map((command) => (
+                  <CommandButton key={command.id} command={command} />
+                ))}
+                {primary.map((command) => (
+                  <CommandButton key={command.id} command={command} />
+                ))}
+                {overflow.length > 0 && (
+                  <Menu>
+                    <MenuTrigger disableButtonEnhancement>
+                      <Button appearance="subtle" icon={<MoreHorizontalRegular />} aria-label="更多操作" />
+                    </MenuTrigger>
+                    <MenuPopover>
+                      <MenuList>
+                        {overflow.map((command) => (
+                          <MenuItem
+                            key={command.id}
+                            icon={command.icon ? <command.icon /> : undefined}
+                            disabled={command.disabled}
+                            onClick={command.onClick}
+                          >
+                            {command.label}
+                          </MenuItem>
+                        ))}
+                      </MenuList>
+                    </MenuPopover>
+                  </Menu>
+                )}
+              </div>
+            </header>
+          )}
 
           <main className="tb-content" tabIndex={-1}>
             <div className="tb-content__inner">
@@ -285,74 +300,76 @@ export function AppShell() {
             </div>
           </main>
 
-          <footer className="tb-statusbar">
-            <span className="tb-statusbar__text">{status}</span>
-            <div className="tb-statusbar__right">
-              <Tooltip
-                content={
-                  bridge.state === 'online'
-                    ? `本地服务已连接 · ${bridge.connection?.baseUrl} · 点击重新检测`
-                    : '本地剪贴板服务未检测到（可选）· 点击重新检测'
-                }
-                relationship="description"
-              >
-                <span
-                  className="tb-statusbar__right tb-statusbar__probe"
-                  tabIndex={0}
-                  role="button"
-                  aria-label="重新检测本地服务"
-                  onClick={() => void bridge.refresh()}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      void bridge.refresh();
-                    }
-                  }}
+          {!immersive && (
+            <footer className="tb-statusbar">
+              <span className="tb-statusbar__text">{status}</span>
+              <div className="tb-statusbar__right">
+                <Tooltip
+                  content={
+                    bridge.state === 'online'
+                      ? `本地服务已连接 · ${bridge.connection?.baseUrl} · 点击重新检测`
+                      : '本地剪贴板服务未检测到（可选）· 点击重新检测'
+                  }
+                  relationship="description"
                 >
                   <span
-                    className="tb-bridge-dot"
-                    data-state={
-                      bridge.state === 'online'
-                        ? 'online'
-                        : bridge.state === 'checking'
-                          ? 'checking'
-                          : 'offline'
+                    className="tb-statusbar__right tb-statusbar__probe"
+                    tabIndex={0}
+                    role="button"
+                    aria-label="重新检测本地服务"
+                    onClick={() => void bridge.refresh()}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        void bridge.refresh();
+                      }
+                    }}
+                  >
+                    <span
+                      className="tb-bridge-dot"
+                      data-state={
+                        bridge.state === 'online'
+                          ? 'online'
+                          : bridge.state === 'checking'
+                            ? 'checking'
+                            : 'offline'
+                      }
+                    />
+                    本地服务
+                  </span>
+                </Tooltip>
+                <Tooltip
+                  content={`主题：${preference === 'system' ? '自动（跟随系统）' : preference === 'dark' ? '深色' : '浅色'} · 点击轮换`}
+                  relationship="label"
+                >
+                  <Button
+                    appearance="subtle"
+                    size="small"
+                    icon={
+                      preference === 'system' ? (
+                        <DesktopRegular />
+                      ) : resolved === 'dark' ? (
+                        <WeatherMoonRegular />
+                      ) : (
+                        <WeatherSunnyRegular />
+                      )
                     }
+                    aria-label="切换主题"
+                    onClick={() => setPreference(nextThemePreference(preference))}
                   />
-                  本地服务
-                </span>
-              </Tooltip>
-              <Tooltip
-                content={`主题：${preference === 'system' ? '自动（跟随系统）' : preference === 'dark' ? '深色' : '浅色'} · 点击轮换`}
-                relationship="label"
-              >
-                <Button
-                  appearance="subtle"
-                  size="small"
-                  icon={
-                    preference === 'system' ? (
-                      <DesktopRegular />
-                    ) : resolved === 'dark' ? (
-                      <WeatherMoonRegular />
-                    ) : (
-                      <WeatherSunnyRegular />
-                    )
-                  }
-                  aria-label="切换主题"
-                  onClick={() => setPreference(nextThemePreference(preference))}
-                />
-              </Tooltip>
-              <Tooltip content="设置" relationship="label">
-                <Button
-                  appearance="subtle"
-                  size="small"
-                  icon={<SettingsRegular />}
-                  aria-label="打开设置"
-                  onClick={() => setSettingsOpen(true)}
-                />
-              </Tooltip>
-            </div>
-          </footer>
+                </Tooltip>
+                <Tooltip content="设置" relationship="label">
+                  <Button
+                    appearance="subtle"
+                    size="small"
+                    icon={<SettingsRegular />}
+                    aria-label="打开设置"
+                    onClick={() => setSettingsOpen(true)}
+                  />
+                </Tooltip>
+              </div>
+            </footer>
+          )}
         </div>
 
         <SettingsDialog

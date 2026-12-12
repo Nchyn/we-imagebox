@@ -245,23 +245,79 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
     () => ({ mode, manualKb, fallbackKb, useResolutionTable }),
     [mode, manualKb, fallbackKb, useResolutionTable],
   );
+  /** 追加粘贴时要在 addFiles 里同步算目标，用 ref 避免把它拉进依赖 */
+  const targetOptionsRef = useRef(targetOptions);
+  targetOptionsRef.current = targetOptions;
 
   /* ── 添加文件 ─────────────────────────────────────────────── */
 
   /**
-   * 添加文件 = 新建一批任务。
-   * 所有添加入口（按钮、拖入、粘贴、文件夹）都走这里：
-   * 先丢弃上一批的行、结果与缩略图 URL，再装入新一批，不做追加。
+   * 添加文件。
+   *
+   * 默认「新建一批」：丢弃上一批的行、结果与缩略图 URL。
+   * 传入 `{ append: true }` 时改为并入当前批次 —— 粘贴走这条路，
+   * 因为用户连续粘贴多张图时，把前一张顶掉是反直觉的。
    */
   const addFiles = useCallback(
     async (
       incoming: { file: File; relativePath: string }[],
-      /** 本批来自哪个文件夹；决定 zip 包名。空则用默认名 */
-      folderName = '',
+      options: {
+        /** 本批来自哪个文件夹；决定 zip 包名。空则用默认名 */
+        folderName?: string;
+        /** true = 并入当前批次，不丢弃已有结果 */
+        append?: boolean;
+      } = {},
     ) => {
+      const { folderName = '', append = false } = options;
       const images = incoming.filter((item) => item.file.type.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(item.file.name));
       if (images.length === 0) {
         onNotify('没有找到可处理的图片（支持 JPG / PNG / WebP）', 'warning');
+        return;
+      }
+
+      if (append && rowsRef.current.length > 0) {
+        /*
+         * 追加模式：保留已有行与结果，只把新图接在后面重新排队。
+         * 不能递增 batchId —— 它是「旧结果作废」的信号，递增会把
+         * 上一批已完成的输出全部丢进 resultRefs 的回收黑洞。
+         */
+        const startIndex = rowsRef.current.length;
+        const appended: Row[] = [];
+        for (const [offset, item] of images.entries()) {
+          let width = 0;
+          let height = 0;
+          let previewUrl: string | undefined;
+          try {
+            const bitmap = await createImageBitmap(item.file, { imageOrientation: 'from-image' });
+            width = bitmap.width;
+            height = bitmap.height;
+            bitmap.close();
+            previewUrl = URL.createObjectURL(item.file);
+          } catch {
+            previewUrl = undefined;
+          }
+          appended.push({
+            id: `${item.relativePath}-${item.file.size}-${startIndex + offset}-${Math.random().toString(36).slice(2, 8)}`,
+            file: item.file,
+            width,
+            height,
+            target: resolveTarget(
+              { fileName: item.file.name, width, height },
+              targetOptionsRef.current,
+            ),
+            status: 'pending',
+            relativePath: item.relativePath,
+            previewUrl,
+          });
+        }
+
+        setRows((prev) => {
+          const merged = [...prev, ...appended];
+          rowsRef.current = merged;
+          return merged;
+        });
+        autoQueueRef.current = appended;
+        setAutoTick((tick) => tick + 1);
         return;
       }
 
@@ -321,7 +377,10 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
   );
 
   const handleFileList = useCallback(
-    (list: FileList | File[], options?: { prefix?: string; autoZip?: boolean }) => {
+    (
+      list: FileList | File[],
+      options?: { prefix?: string; autoZip?: boolean; append?: boolean },
+    ) => {
       const prefix = options?.prefix ?? '';
       const files = Array.from(list).map((file) => ({
         file,
@@ -330,7 +389,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
       // 输出意图必须在 addFiles 之前定好：addFiles 内部会立刻触发自动压缩，
       // 放到 .then() 里赋值已经太晚，runCompression 读到的会是上一批的意图
       if (options?.autoZip) autoOutputRef.current = { kind: 'zip' };
-      void addFiles(files);
+      void addFiles(files, { append: options?.append });
     },
     [addFiles],
   );
@@ -348,7 +407,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
       // 自动化场景跳过确认框，直接按 ZIP 处理
       if (!isAutoDownloadEnabled()) {
         autoOutputRef.current = { kind: 'zip' };
-        void addFiles(collected, dir.name);
+        void addFiles(collected, { folderName: dir.name });
         return;
       }
 
@@ -365,7 +424,8 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
       const files = Array.from(event.clipboardData?.files ?? []);
       if (files.length > 0) {
         event.preventDefault();
-        handleFileList(files, { prefix: 'paste/' });
+        // 粘贴用追加语义：连续贴多张图时不该把前一张顶掉
+        handleFileList(files, { prefix: 'paste/', append: true });
       }
     };
     window.addEventListener('paste', onPaste);
@@ -431,7 +491,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
             // 自动化场景不弹确认框，直接走 ZIP
             if (!isAutoDownloadEnabled()) {
               autoOutputRef.current = { kind: 'zip' };
-              void addFiles(collected, dirEntry.name);
+              void addFiles(collected, { folderName: dirEntry.name });
               return;
             }
 
@@ -448,7 +508,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
             // 浏览器不支持目录写入 → 走 ZIP
             onNotify('当前浏览器不支持直接覆盖文件夹，改为打包 ZIP 下载', 'warning');
             autoOutputRef.current = { kind: 'zip' };
-            void addFiles(collected, dirEntry.name);
+            void addFiles(collected, { folderName: dirEntry.name });
           })
           .catch(() => onNotify('读取拖入的文件夹失败', 'error'));
         return;
@@ -1590,7 +1650,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
                     setPendingFolder(null);
                     if (!pending) return;
                     autoOutputRef.current = { kind: 'zip' };
-                    void addFiles(pending.files, pending.name);
+                    void addFiles(pending.files, { folderName: pending.name });
                   }}
                 >
                   不压缩，并下载 zip 包
@@ -1604,7 +1664,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
                       setPendingFolder(null);
                       if (!pending) return;
                       autoOutputRef.current = { kind: 'clipboard' };
-                      void addFiles(pending.files, pending.name);
+                      void addFiles(pending.files, { folderName: pending.name });
                     }}
                   >
                     压缩后放入剪贴板
@@ -1619,7 +1679,7 @@ export default function ImageCompressorPage({ setStatus, registerCommands, onNot
                     if (!pending) return;
                     // 覆盖原文件夹的同时，也把整批结果放进系统剪贴板
                     autoOutputRef.current = { kind: 'overwrite', dir: pending.dir, alsoClipboard: true };
-                    void addFiles(pending.files, pending.name);
+                    void addFiles(pending.files, { folderName: pending.name });
                   }}
                 >
                   覆盖原文件夹
