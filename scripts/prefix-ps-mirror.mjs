@@ -77,8 +77,18 @@ function rewrite(text) {
  * 命中，补丁被塞进 JS 字符串内部，Photopea 内核直接崩掉、页面白屏。
  */
 function patchShell(html) {
-  if (html.includes('工具箱嵌入补丁')) return html;
-  return html.replace(
+  /*
+   * 壳页引用的 25 个 JS/CSS 文件名带的是稿定自己的 hash，我们改写内容后
+   * hash 并不会变（Vite 不参与 mirror 的构建），于是浏览器一直命中旧副本。
+   * 给每个引用追加 ?v=<BUILD_ID>，发版后 URL 变化即可强制刷新。
+   */
+  let out = html.replace(
+    /(\/ps-mirror\/editor\/editor-ps\/prod\/[^"']*?\.(?:js|css))(?=["'])/g,
+    `$1?v=${BUILD_ID}`,
+  );
+
+  if (out.includes('工具箱嵌入补丁')) return out;
+  return out.replace(
     '</head>',
     `<style>
 /* 工具箱嵌入补丁：去掉稿定壳页自带的顶部标题栏与底部备案栏。
@@ -101,8 +111,19 @@ function patchShell(html) {
  * 该容器只在欢迎页出现，打开文件后就没有，选择器天然不会作用于编辑器界面。
  */
 function patchKernel(html) {
-  if (html.includes('内核去标补丁')) return html;
-  return html.replace(
+  // 内核页引用的 pp.js / DBS.js / all.css 同样要加版本号，否则命令区的
+  // 脚本仍是旧缓存（那批文件名也是稿定自己的 hash）。
+  let out = html.replace(
+    /((?:src|href)="[^"]*\/code\/[^"]*?\.(?:js|css))(?:[?#][^"]*)?(?=")/g,
+    `$1?v=${BUILD_ID}`,
+  );
+  out = out.replace(
+    /((?:src|href)="[^"]*\/style\/[^"]*?\.css)(?:[?#][^"]*)?(?=")/g,
+    `$1?v=${BUILD_ID}`,
+  );
+
+  if (out.includes('内核去标补丁')) return out;
+  return out.replace(
     '</head>',
     `<style>
 /* 内核去标补丁：隐藏欢迎页的两张标题图（大标题 + 副标题），保留拖放区。 */
