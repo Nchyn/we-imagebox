@@ -9,6 +9,6 @@ export default {
   icon: PaintBrushRegular,
   group: 'image',
   immersive: true,
-  order: 40,
+  order: 50,
   load: () => import('./ImageEditorPage'),
 } satisfies ToolMeta;
