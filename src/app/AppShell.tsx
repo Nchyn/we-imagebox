@@ -44,13 +44,20 @@ export function AppShell() {
   const [railCollapsed, setRailCollapsed] = useState(() =>
     readSetting<boolean>('ui.railCollapsed', false),
   );
+  /**
+   * 工具的临时侧栏覆盖。null 表示无覆盖，走用户设定。
+   * 不持久化，切换工具时清空（见下方 toolId 的 effect）。
+   */
+  const [railOverride, setRailOverride] = useState<boolean | null>(null);
+  /** 实际生效的折叠态：覆盖优先 */
+  const effectiveRailCollapsed = railOverride ?? railCollapsed;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [isNarrow, setIsNarrow] = useState(
     () => window.matchMedia(NARROW_QUERY).matches,
   );
 
-  const { preference, resolved, setPreference } = useThemePreference();
+  const { preference, resolved, setPreference, overrideTheme } = useThemePreference();
   const bridge = useBridgeProbe();
 
   const toasterId = useId('toaster');
@@ -67,8 +74,8 @@ export function AppShell() {
 
   // 折叠状态写入 :root，供 CSS 变量使用
   useEffect(() => {
-    document.documentElement.dataset.rail = railCollapsed ? 'collapsed' : 'expanded';
-  }, [railCollapsed]);
+    document.documentElement.dataset.rail = effectiveRailCollapsed ? 'collapsed' : 'expanded';
+  }, [effectiveRailCollapsed]);
 
   // 浏览器标题跟随当前工具，例如「图片压缩 · Nchyn Toolbox」
   useEffect(() => {
@@ -77,24 +84,35 @@ export function AppShell() {
       : 'Nchyn Toolbox';
   }, [tool?.shortTitle]);
 
+  /**
+   * 手动折叠/展开：翻转「当前可见」的状态，并清掉工具留下的临时覆盖 ——
+   * 用户主动操作优先。覆盖生效时不能只翻 railCollapsed（那是用户设置），
+   * 否则界面看起来没反应。
+   */
   const toggleRail = useCallback(() => {
-    setRailCollapsed((prev) => {
-      const next = !prev;
-      writeSetting('ui.railCollapsed', next);
-      return next;
-    });
-  }, []);
+    const next = !effectiveRailCollapsed;
+    setRailOverride(null);
+    setRailCollapsed(next);
+    writeSetting('ui.railCollapsed', next);
+  }, [effectiveRailCollapsed]);
 
   // 记录最近使用的工具
   useEffect(() => {
     if (tool) writeSetting('ui.lastTool', tool.id);
   }, [tool]);
 
-  // 切换工具时重置命令与状态
+  // 切换工具时重置命令与状态，并清掉上一个工具留下的临时覆盖
   useEffect(() => {
     setCommands([]);
     setStatus('就绪');
-  }, [toolId]);
+    setRailOverride(null);
+    overrideTheme(null);
+  }, [toolId, overrideTheme]);
+
+  /** 工具页临时收起/展开侧栏（不写用户设置） */
+  const overrideRail = useCallback((collapsed: boolean | null) => {
+    setRailOverride(collapsed);
+  }, []);
 
   /**
    * 工具页每次 effect 都会传一份新数组。若内容没变就不 setState，
@@ -227,7 +245,7 @@ export function AppShell() {
         <div ref={drawerRef}>
           <Rail
             activeId={toolId}
-            collapsed={!isNarrow && railCollapsed}
+            collapsed={!isNarrow && effectiveRailCollapsed}
             drawer={isNarrow && drawerOpen}
             onNavigate={handleNavigate}
             onToggleCollapse={toggleRail}
@@ -295,6 +313,8 @@ export function AppShell() {
                   setStatus={setStatus}
                   registerCommands={registerCommands}
                   onNotify={onNotify}
+                  overrideTheme={overrideTheme}
+                  overrideRail={overrideRail}
                 />
               )}
             </div>

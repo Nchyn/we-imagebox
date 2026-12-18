@@ -1,15 +1,16 @@
 import type { ComponentType } from 'react';
 
-export type ToolGroup = 'image' | 'data' | 'text' | 'utility';
+export type ToolGroup = 'image' | 'data' | 'generate' | 'text' | 'utility';
 
 export const GROUP_LABELS: Record<ToolGroup, string> = {
   image: '图像',
   data: '数据',
+  generate: '生成',
   text: '文本',
   utility: '实用工具',
 };
 
-export const GROUP_ORDER: ToolGroup[] = ['image', 'data', 'text', 'utility'];
+export const GROUP_ORDER: ToolGroup[] = ['image', 'data', 'generate', 'text', 'utility'];
 
 export interface PaletteCommand {
   id: string;
@@ -64,6 +65,16 @@ export interface ToolPageProps {
   /** 让当前工具注册命令栏动作与全局快捷键 */
   registerCommands: (commands: ToolCommand[]) => void;
   onNotify: (message: string, intent?: 'success' | 'error' | 'warning' | 'info') => void;
+  /**
+   * 临时覆盖主题（不写入用户设置）。传 null 取消覆盖、回到用户设定。
+   * 工具卸载时会自动取消，无需手动清理。
+   */
+  overrideTheme?: (value: 'light' | 'dark' | null) => void;
+  /**
+   * 临时覆盖侧栏折叠状态（不写入用户设置）。传 null 取消覆盖。
+   * 工具卸载时会自动取消，无需手动清理。
+   */
+  overrideRail?: (collapsed: boolean | null) => void;
 }
 
 export interface ToolCommand {

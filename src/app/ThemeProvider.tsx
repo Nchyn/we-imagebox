@@ -13,8 +13,14 @@ import { loadTheme, saveTheme, type ThemePreference } from '../core/settings';
 
 interface ThemeContextValue {
   preference: ThemePreference;
+  /** 实际生效的主题：临时覆盖优先于用户偏好 */
   resolved: 'light' | 'dark';
   setPreference: (value: ThemePreference) => void;
+  /**
+   * 临时覆盖主题（不写入用户设置）。传 null 取消覆盖。
+   * 用于「进入某工具时强制浅色、退出恢复用户设定」。
+   */
+  overrideTheme: (value: 'light' | 'dark' | null) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -26,6 +32,11 @@ function systemPrefersDark(): boolean {
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [preference, setPreferenceState] = useState<ThemePreference>(() => loadTheme());
   const [systemDark, setSystemDark] = useState(systemPrefersDark);
+  /**
+   * 工具的临时主题覆盖。null 表示没有覆盖，走用户偏好。
+   * 不持久化 —— 工具卸载时由工具自己清空，刷新页面也会重置。
+   */
+  const [override, setOverride] = useState<'light' | 'dark' | null>(null);
 
   useEffect(() => {
     const query = window.matchMedia('(prefers-color-scheme: dark)');
@@ -35,7 +46,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const resolved: 'light' | 'dark' =
-    preference === 'system' ? (systemDark ? 'dark' : 'light') : preference;
+    override ?? (preference === 'system' ? (systemDark ? 'dark' : 'light') : preference);
 
   useEffect(() => {
     document.documentElement.style.colorScheme = resolved;
@@ -47,9 +58,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     saveTheme(value);
   }, []);
 
+  const overrideTheme = useCallback((value: 'light' | 'dark' | null) => {
+    setOverride(value);
+  }, []);
+
   const value = useMemo(
-    () => ({ preference, resolved, setPreference }),
-    [preference, resolved, setPreference],
+    () => ({ preference, resolved, setPreference, overrideTheme }),
+    [preference, resolved, setPreference, overrideTheme],
   );
 
   return (
