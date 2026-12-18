@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ToolPageProps } from '../types';
+import { useThemePreference } from '../../app/ThemeProvider';
 import workbenchHtml from './workbench.html?raw';
 
 /**
@@ -25,36 +26,53 @@ import workbenchHtml from './workbench.html?raw';
  * 与在线 PS 的区别：那边是同源镜像目录，能读 contentDocument 轮询就绪；
  * 这里 HTML 已内联在内存中，onLoad 即可（另加轮询兜底，防止事件丢失）。
  *
- * 与 AI 生图工作台相同的交互约定：
- * 1) 进入时强制浅色主题 —— 该页面本身是浅色 UI，深色外壳下反差刺眼。
- * 2) 进入时收起左侧导航 —— 它自带左侧设置列，两边叠一起太挤。
- * 3) 退出时恢复用户设定 —— 两项都走 override，不写用户设置，卸载自动失效。
+ * 主题约定：
+ * - 徽矩工场跟随 wetool 当前生效主题（用户设置 light / dark / system 解析后的 resolved）
+ * - 用户在徽矩工场里点「白天 / 夜间」按钮时，自动回写 wetool 的主题用户设置
+ * - 侧栏折叠不再覆盖，完全使用用户设置
  */
-export default function LogoWorkbenchPage({
-  setStatus,
-  overrideTheme,
-  overrideRail,
-}: ToolPageProps) {
+type WorkbenchWindow = Window & { setTheme?: (theme: 'light' | 'dark') => void };
+
+export default function LogoWorkbenchPage({ setStatus }: ToolPageProps) {
+  const { resolved: theme, setPreference } = useThemePreference();
   const [loaded, setLoaded] = useState(false);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
+  /** 最近一次由 wetool 同步过去的主题：回写时用它识别「自己触发的」属性变化 */
+  const syncedThemeRef = useRef<'light' | 'dark' | null>(null);
 
   useEffect(() => {
     setStatus(loaded ? '徽矩工场 · 就绪' : '徽矩工场 · 正在加载…');
   }, [loaded, setStatus]);
 
+  /** wetool 当前生效主题 → 徽矩工场（加载完成时、以及 wetool 主题变化时） */
+  useEffect(() => {
+    if (!loaded) return;
+    const win = frameRef.current?.contentWindow as WorkbenchWindow | null;
+    if (!win?.setTheme) return;
+    syncedThemeRef.current = theme;
+    const current = frameRef.current?.contentDocument?.documentElement.getAttribute('data-theme');
+    if (current !== theme) win.setTheme(theme);
+  }, [loaded, theme]);
+
   /**
-   * 进入时改主题 / 收侧栏，离开时恢复。
-   * 与 AiWorkbenchPage 同一写法：挂载时覆盖，卸载时清空；
-   * 依赖留空，避免 StrictMode 双调用时多跑一轮。
+   * 反向同步：用户在徽矩工场里切了主题按钮，更新 wetool 的用户主题设置。
+   * setTheme 每次都会重写 data-theme 属性，MutationObserver 可捕获；
+   * 若是 wetool 自己同步过来的值（与 syncedThemeRef 相同），忽略避免回环。
    */
   useEffect(() => {
-    overrideTheme?.('light');
-    overrideRail?.(true);
-    return () => {
-      overrideTheme?.(null);
-      overrideRail?.(null);
-    };
-  }, []);
+    if (!loaded) return;
+    const doc = frameRef.current?.contentDocument;
+    if (!doc) return;
+    const observer = new MutationObserver(() => {
+      const next = doc.documentElement.getAttribute('data-theme');
+      if (next !== 'light' && next !== 'dark') return;
+      if (next === syncedThemeRef.current) return;
+      syncedThemeRef.current = next;
+      setPreference(next);
+    });
+    observer.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => observer.disconnect();
+  }, [loaded, setPreference]);
 
   /** 兜底：极少数情况下 onLoad 早于监听器挂载，轮询 readyState 放行遮罩 */
   useEffect(() => {

@@ -10,7 +10,7 @@ export const GROUP_LABELS: Record<ToolGroup, string> = {
   utility: '实用工具',
 };
 
-export const GROUP_ORDER: ToolGroup[] = ['image', 'data', 'generate', 'text', 'utility'];
+export const GROUP_ORDER: ToolGroup[] = ['generate', 'image', 'data', 'text', 'utility'];
 
 export interface PaletteCommand {
   id: string;
