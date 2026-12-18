@@ -24,14 +24,37 @@ import workbenchHtml from './workbench.html?raw';
  *
  * 与在线 PS 的区别：那边是同源镜像目录，能读 contentDocument 轮询就绪；
  * 这里 HTML 已内联在内存中，onLoad 即可（另加轮询兜底，防止事件丢失）。
+ *
+ * 与 AI 生图工作台相同的交互约定：
+ * 1) 进入时强制浅色主题 —— 该页面本身是浅色 UI，深色外壳下反差刺眼。
+ * 2) 进入时收起左侧导航 —— 它自带左侧设置列，两边叠一起太挤。
+ * 3) 退出时恢复用户设定 —— 两项都走 override，不写用户设置，卸载自动失效。
  */
-export default function LogoWorkbenchPage({ setStatus }: ToolPageProps) {
+export default function LogoWorkbenchPage({
+  setStatus,
+  overrideTheme,
+  overrideRail,
+}: ToolPageProps) {
   const [loaded, setLoaded] = useState(false);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
 
   useEffect(() => {
     setStatus(loaded ? '徽矩工场 · 就绪' : '徽矩工场 · 正在加载…');
   }, [loaded, setStatus]);
+
+  /**
+   * 进入时改主题 / 收侧栏，离开时恢复。
+   * 与 AiWorkbenchPage 同一写法：挂载时覆盖，卸载时清空；
+   * 依赖留空，避免 StrictMode 双调用时多跑一轮。
+   */
+  useEffect(() => {
+    overrideTheme?.('light');
+    overrideRail?.(true);
+    return () => {
+      overrideTheme?.(null);
+      overrideRail?.(null);
+    };
+  }, []);
 
   /** 兜底：极少数情况下 onLoad 早于监听器挂载，轮询 readyState 放行遮罩 */
   useEffect(() => {
